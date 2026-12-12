@@ -414,3 +414,4 @@ stateDiagram-v2
     LOANED --> RETURNED : Bạn đọc trả sách
     RETURNED --> SENT_BACK : Gửi trả lại đối tác
 ```
+

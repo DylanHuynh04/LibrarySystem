@@ -29,3 +29,4 @@
 | 12 | `KHO01` | `123456` | Quản lý kho | `INVENTORY` | Toàn hệ thống | Dashboard, kiểm kê tồn kho 5 trạng thái, thêm bản sách, báo thất lạc |
 | 13 | `KT01` | `123456` | Kế toán thư viện | `ACCOUNTANT` | Toàn hệ thống | Dashboard, báo cáo tiền phạt & vi phạm, thu phạt, xuất CSV |
 | 14 | `ADMIN` | `123456` | Quản trị viên Hệ thống | `ADMIN` | Toàn hệ thống | Toàn quyền: cấu hình `Policy`, công tắc ưu tiên GV (CR-2), lịch nghỉ, đối tác, `AuditLog` |
+

@@ -39,6 +39,8 @@ flowchart TB
     M --> DB
 ```
 
+> **Đồ thị phụ thuộc mã nguồn thực tế (CodeGraph v1.6.7)**: Đã lập chỉ mục **36 files, 547 nodes, 1,419 edges, 0 circular imports**. Xem chi tiết sơ đồ phụ thuộc từng file tại [docs/CODE_DEPENDENCY_GRAPH.md](docs/CODE_DEPENDENCY_GRAPH.md).
+
 ---
 
 ## 2. Kiến trúc Xác thực & Bảo mật (Production-Ready Auth)
@@ -276,6 +278,7 @@ LibrarySystem/
 │   └── templates/              # 16 Templates Jinja2 tiếng Việt (gồm help.html, change_password.html)
 ├── docs/                       # Toàn bộ tài liệu dự án
 │   ├── ACCOUNTS.md             # Danh sách 14 tài khoản & mật khẩu đăng nhập
+│   ├── CODE_DEPENDENCY_GRAPH.md# Đồ thị phụ thuộc mã nguồn (CodeGraph v1.6.7)
 │   ├── DATABASE_DESIGN.md      # Đặc tả chi tiết 13 bảng CSDL, khóa, index & sơ đồ
 │   ├── DESIGN.md               # Đặc tả chi tiết tính năng & luồng nghiệp vụ
 │   ├── HANDOVER.md             # Hướng dẫn bàn giao cho tuần sau (Tester/Dev/PM)
