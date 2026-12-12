@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
-from app.config import COOKIE_SECURE, SESSION_TTL_SECONDS
+from app.config import COOKIE_SECURE, IS_PRODUCTION, SESSION_TTL_SECONDS
 from app.database import get_db
 from app.deps import SESSION_COOKIE_NAME, get_current_user, require_user, templates
 from app.models import User
@@ -141,3 +141,16 @@ def change_password_submit(
         )
     except BusinessError as exc:
         return RedirectResponse(url=f"/change-password?err={quote_plus(exc.message)}", status_code=303)
+
+
+@router.get("/help", response_class=HTMLResponse)
+def help_guide_page(
+    request: Request,
+    user: User | None = Depends(get_current_user),
+):
+    """Trang Hướng dẫn đăng nhập & Hỗ trợ người dùng (truy cập công khai)."""
+    return templates.TemplateResponse(
+        request,
+        "help.html",
+        {"user": user, "is_production": IS_PRODUCTION},
+    )

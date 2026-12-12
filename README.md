@@ -3,16 +3,18 @@
 > **Nhóm Bốn Cuốn Sách** — Đồ án môn Kỹ thuật Phần mềm  
 > Repository: https://github.com/DylanHuynh04/LibrarySystem.git
 
-Hệ thống quản lý thư viện dùng chung cho **3 chi nhánh** (`CN10` Quận 10, `CN03` Quận 3, `CNNB` Nhà Bè) và **1 thư viện đối tác giả lập** (`ĐH ABC`), xây dựng theo kiến trúc phân lớp rõ ràng bằng **Python 3.11 + FastAPI + SQLAlchemy + SQLite + Jinja2**.
+Hệ thống quản lý thư viện dùng chung cho **3 chi nhánh** (`CN10` Quận 10, `CN03` Quận 3, `CNNB` Nhà Bè) và **1 thư viện đối tác giả lập** (`ĐH ABC`), xây dựng theo kiến trúc 3 tầng nghiêm ngặt chuẩn Production-Ready bằng **Python 3.11+ / FastAPI / SQLAlchemy / SQLite (hỗ trợ PostgreSQL) / Jinja2**.
 
 ---
 
-## 1. Kiến trúc hệ thống (3-Layer Architecture)
+## 1. Kiến trúc Hệ thống (3-Layer Architecture - Strict `ARC-01`)
+
+Nguyên tắc bắt buộc: **Presentation Layer chỉ gọi Business Logic Layer**, tuyệt đối không gọi `db.query(...)` trực tiếp ở Router.
 
 ```mermaid
 flowchart TB
     subgraph PL["Presentation Layer (app/routers/ & app/templates/)"]
-        UI["Jinja2 HTML/CSS/JS + Leaflet Map"]
+        UI["Jinja2 HTML/CSS/JS + Leaflet Map + Help Guide"]
         R1["auth.py | catalog.py | reader.py"]
         R2["circulation.py | admin.py"]
     end
@@ -39,17 +41,55 @@ flowchart TB
 
 ---
 
-## 2. Thiết kế Tính năng & Cơ sở dữ liệu
+## 2. Kiến trúc Xác thực & Bảo mật (Production-Ready Auth)
 
-Chi tiết đầy đủ về đặc tả từng tính năng (`AU`, `F1`–`F6`, `CO`, `CR-1`, `CR-2`), sơ đồ tuần tự Checkout và chi tiết cột/chỉ mục/ràng buộc của **13 bảng CSDL** xem tại: [docs/DESIGN.md](docs/DESIGN.md).
+- **Bắt buộc đăng nhập** toàn hệ thống (ngoại trừ `/login`, `/help`, `/health`); tự động chuyển hướng `/login?next=...` (đã chặn Open Redirect).
+- **Chống brute-force & timing attack**: Khóa 5 phút sau 5 lần nhập sai liên tiếp (`429`), so sánh hash hằng thời gian.
+- **Session Cookie**: Ký `HMAC-SHA256`, có hạn `exp` (8 giờ), cờ `HttpOnly`, `SameSite=Lax`, `Secure` (khi `APP_ENV=production`).
+- **CSRF & Cache**: Đăng xuất bắt buộc `POST /logout`; toàn bộ response gắn `Cache-Control: no-store`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`.
 
-### Tóm tắt 13 bảng CSDL
+```mermaid
+flowchart LR
+    U["Người dùng"] -->|"GET /books (chưa đăng nhập)"| D["require_user (deps.py)"]
+    D -->|"303 Redirect"| L["GET /login?next=/books"]
+    L -->|"POST /login"| A["AuthService.login()"]
+    A -->|"Sai >= 5 lần"| LOCK["429 Khóa tạm 5 phút + AuditLog"]
+    A -->|"Hợp lệ"| CK["Set HttpOnly Signed Cookie (exp=8h) + AuditLog"]
+    CK -->|"Truy cập hệ thống"| APP["Router -> Service -> DB"]
+    APP -->|"POST /logout"| OUT["Xóa Cookie + AuditLog -> /login"]
+```
+
+---
+
+## 3. Thiết kế Tính năng & Quy tắc Nghiệp vụ
+
+Chi tiết đặc tả đầy đủ xem tại [docs/DESIGN.md](docs/DESIGN.md).
+
+| Mã | Tính năng | Vai trò | Quy tắc nghiệp vụ cốt lõi |
+| :--- | :--- | :--- | :--- |
+| **AU** | Đăng nhập, Đổi mật khẩu & Help Guide | Tất cả | Đăng nhập mã SV/GV/Nhân sự; không tự đăng ký; đổi mật khẩu `/change-password`; hướng dẫn `/help`. |
+| **F1** | Tìm kiếm danh mục dùng chung | Bạn đọc, Nhân sự | Tìm tên, tác giả, ISBN (không dấu, không phân biệt hoa/thường & dấu `-`) qua cột `*_norm` có index (`< 1s`). |
+| **F2** | Đặt giữ chỗ & Hàng đợi | SV, GV, Thủ thư | Sách đang mượn (`ON_LOAN`, kể cả quá hạn) **không** được đặt; chỉ đặt khi có bản `AVAILABLE`; FIFO; hết hạn 3 ngày. |
+| **F3** | Sách đang mượn & Gia hạn | SV, GV | SV: tối đa 4 cuốn, 1 tháng, **ẩn nút Gia hạn**. GV: tối đa 20 cuốn, 4 tháng, gia hạn 1 lần (+4 tháng) khi chưa quá hạn & không có người chờ. |
+| **CO** | Cho mượn tại quầy (Checkout) | Thủ thư | Thủ thư chỉ thao tác chi nhánh mình (chặn ở API); chống bấm đúp (`idempotency_key`) & khóa nguyên tử; hạn trả dời nếu rơi ngày đóng cửa. |
+| **F4** | Trả sách & Trả khác chi nhánh | Thủ thư | Trả khác chi nhánh: đóng khoản mượn ngay; giữ lại nếu có người chờ tại chi nhánh trả, ngược lại chuyển `IN_TRANSIT` về chi nhánh gốc. Hỗ trợ nhập bù biên bản mất mạng. |
+| **F5** | Tính phạt & Vi phạm | Hệ thống, Thủ thư, Kế toán | Đếm ngày **MỞ CỬA** trong `(due_date, return_date]`. SV: `min(2.000 * ngày, 200.000)`đ + trừ 5 điểm rèn luyện (`REN_LUYEN`). GV: `0đ` + trừ 5 điểm thi đua (`THI_DUA`). |
+| **F6** | Dashboard, Kiểm kê, Nhập sách & Bản đồ | Thủ thư, Kho, Kế toán, Admin | Thống kê theo chi nhánh; kiểm kê 5 trạng thái; thêm đầu sách/bản sách (`R6 addBook`); bản đồ Leaflet + Chỉ đường Google Maps. |
+| **AUD** | Nhật ký kiểm toán (`AuditLog`) | Admin | Lưu bất biến mọi thao tác; hỗ trợ lọc theo hành động và mã người thao tác. |
+| **CR-1** | Mượn liên thư viện (ĐH ABC) | SV, GV, Thủ thư, Admin | Vòng đời `SUBMITTED -> APPROVED -> IN_TRANSIT -> RECEIVED_AT_BRANCH -> LOANED -> RETURNED -> SENT_BACK` (hoặc `REJECTED` kèm lý do); chặn khi đối tác `PAUSED`. |
+| **CR-2** | Công tắc ưu tiên Giảng viên | Admin | Cấu hình trong `Policy` (mặc định TẮT); khi bật, GV đứng trước SV trong hàng đợi, không đẩy người đã `READY_FOR_PICKUP`. |
+
+---
+
+## 4. Thiết kế Cơ sở dữ liệu (13 Bảng)
 
 | Nhóm | Bảng | Vai trò |
 | :--- | :--- | :--- |
-| **Core** | `branches`, `partner_libraries`, `users`, `policies`, `holidays`, `audit_logs` | Chi nhánh, đối tác ĐH ABC, tài khoản trường, cấu hình chính sách động, ngày nghỉ/lễ theo chi nhánh, nhật ký kiểm toán bất biến |
-| **Catalog** | `books`, `copies` | Đầu sách dùng chung (có cột `*_norm` đánh chỉ mục tìm không dấu `< 1s`) và bản sách mã vạch duy nhất (`AVAILABLE`, `HELD`, `ON_LOAN`, `IN_TRANSIT`, `LOST`) |
-| **Circulation** | `loans`, `reservations`, `fines`, `transfer_requests`, `ill_requests` | Mượn/trả/gia hạn + ghi chú biên bản offline, hàng đợi giữ chỗ, phạt tiền/điểm trừ, điều chuyển A↔B, mượn liên thư viện (CR-1) |
+| **Core** | `branches`, `partner_libraries`, `users`, `policies`, `holidays`, `audit_logs` | Chi nhánh, đối tác ĐH ABC, tài khoản trường, chính sách động, ngày nghỉ/lễ chi nhánh, nhật ký kiểm toán |
+| **Catalog** | `books`, `copies` | Đầu sách dùng chung (`*_norm` có index) và bản sách mã vạch duy nhất (`AVAILABLE`, `HELD`, `ON_LOAN`, `IN_TRANSIT`, `LOST`) |
+| **Circulation** | `loans`, `reservations`, `fines`, `transfer_requests`, `ill_requests` | Mượn/trả/gia hạn + ghi chú biên bản offline, hàng đợi giữ chỗ, phạt/vi phạm, điều chuyển A↔B, ILL (CR-1) |
+
+### 4.1 Sơ đồ Thực thể Kết hợp (ER Diagram)
 
 ```mermaid
 erDiagram
@@ -67,9 +107,7 @@ erDiagram
     USER ||--o{ ILL_REQUEST : "requests"
 ```
 
----
-
-## 3. Vòng đời trạng thái Bản sách (Copy State Machine)
+### 4.2 Vòng đời Bản sách (Copy State Machine)
 
 ```mermaid
 stateDiagram-v2
@@ -87,51 +125,58 @@ stateDiagram-v2
     AVAILABLE --> LOST : Kiểm kê báo thất lạc
 ```
 
+### 4.3 Luồng Tuần tự: Cho mượn tại quầy (Checkout) & Trả khác chi nhánh
+
+```mermaid
+sequenceDiagram
+    actor TT as Thủ thư (CN10)
+    participant Router as circulation.py
+    participant Service as BorrowService
+    participant Cal as CalendarService
+    participant DB as SQLite/PostgreSQL
+
+    TT->>Router: POST /desk/checkout (borrower_code, barcode, idempotency_key)
+    Router->>Service: checkout(db, librarian, borrower_code, barcode)
+    Service->>DB: Kiểm tra idempotency_key & User hợp lệ
+    Service->>DB: Kiểm tra Copy thuộc CN10 & AVAILABLE/HELD cho đúng người
+    Service->>DB: Kiểm tra số sách đang mượn < Policy (4 SV / 20 GV)
+    Service->>DB: UPDATE Copy SET status='ON_LOAN' WHERE status=expected (Atomic)
+    Service->>Cal: Tính due_date (+1/+4 tháng) & dời nếu trúng ngày nghỉ
+    Cal-->>Service: due_date hợp lệ
+    Service->>DB: INSERT Loan + INSERT AuditLog
+    Service-->>Router: Trả về Loan + hạn trả (dd/mm/yyyy)
+    Router-->>TT: Hiển thị kết quả
+```
+
 ---
 
-## 4. Cấu trúc thư mục dự án
+## 5. Cấu trúc Thư mục Dự án
 
 ```text
 LibrarySystem/
 ├── app/
 │   ├── __init__.py
-│   ├── config.py               # Cấu hình DATABASE_URL (SQLite / PostgreSQL), SECRET_KEY
+│   ├── config.py               # Cấu hình 12-Factor (APP_ENV, SECRET_KEY, DATABASE_URL, TTL, Rate-limit)
 │   ├── database.py             # SQLAlchemy Engine, SessionLocal, get_db()
 │   ├── clock.py                # Đồng hồ UTC+7 (hỗ trợ set_mock_now khi test)
-│   ├── utils.py                # Chuẩn hóa tiếng Việt không dấu, ISBN, cộng tháng, băm mật khẩu
-│   ├── deps.py                 # Dependencies xác thực & phân quyền API (require_roles)
-│   ├── main.py                 # FastAPI app, middleware no-cache, exception handler
-│   ├── models/                 # Tầng dữ liệu (13 ORM models)
-│   │   ├── core.py             # Branch, PartnerLibrary, User, Policy, Holiday, AuditLog
-│   │   ├── catalog.py          # Book (index không dấu), Copy
-│   │   └── circulation.py      # Loan, Reservation, Fine, TransferRequest, ILLRequest
-│   ├── services/               # Tầng nghiệp vụ (100% độc lập UI)
-│   │   ├── auth_service.py     # Đăng nhập mã trường & token HMAC
-│   │   ├── policy_service.py   # Đọc/ghi cấu hình từ bảng Policy (không hard-code)
-│   │   ├── calendar_service.py # Ngày nghỉ theo chi nhánh & đếm ngày mở cửa
-│   │   ├── fine_calculator.py  # Tính phạt SV (2.000đ/ngày, trần 200.000đ) & điểm trừ GV/SV
-│   │   ├── catalog_service.py  # Tìm kiếm không dấu < 1s & kiểm kê
-│   │   ├── reservation_service.py # Hàng đợi FIFO / ưu tiên GV (CR-2) & hết hạn 3 ngày
-│   │   ├── borrow_service.py   # Checkout, Return (khác chi nhánh & biên bản offline), Renew GV
-│   │   ├── transfer_service.py # Điều chuyển, xác nhận nhận, giữ lại chi nhánh trả
-│   │   ├── ill_service.py      # Mượn liên thư viện ĐH ABC (CR-1)
-│   │   ├── dashboard_service.py# Thống kê Dashboard & báo cáo phạt
-│   │   └── audit_service.py    # Nhật ký kiểm toán bất biến
-│   ├── routers/                # Tầng trình diễn HTTP
-│   │   ├── auth.py             # /login, /logout
-│   │   ├── catalog.py          # /books, /books/{id}, /branches
-│   │   ├── reader.py           # /my-loans, /my-fines, /ill
-│   │   ├── circulation.py      # /desk (Checkout, Return, Transfers, Fines)
-│   │   └── admin.py            # /dashboard, /inventory, /reports/fines, /admin/settings, /admin/audit-logs
-│   └── templates/              # Giao diện Jinja2 tiếng Việt + Leaflet Map
-├── docs/                       # Toàn bộ tài liệu đặc tả, thiết kế & bàn giao
+│   ├── utils.py                # Chuẩn hóa không dấu, ISBN, cộng tháng, PBKDF2-HMAC-SHA256
+│   ├── deps.py                 # require_user, require_roles, Jinja2 globals
+│   ├── main.py                 # FastAPI app, Security Headers, /health, error handlers
+│   ├── models/                 # 13 ORM models (core.py, catalog.py, circulation.py)
+│   ├── services/               # 11 Services nghiệp vụ (độc lập UI)
+│   ├── routers/                # 5 Routers (chỉ gọi Services, 0 db.query)
+│   └── templates/              # 16 Templates Jinja2 tiếng Việt (gồm help.html, change_password.html)
+├── docs/                       # Toàn bộ tài liệu dự án
+│   ├── ACCOUNTS.md             # Danh sách 14 tài khoản & mật khẩu đăng nhập
+│   ├── DESIGN.md               # Đặc tả chi tiết tính năng & 13 bảng CSDL
+│   ├── HANDOVER.md             # Hướng dẫn bàn giao cho tuần sau (Tester/Dev/PM)
 │   ├── Bốn cuốn sách(2).docx
 │   ├── Bốn cuốn sách.md
 │   ├── Prompt_Kit_Thu_vien.docx
-│   ├── yeucaucoban.md
-│   ├── DESIGN.md               # Thiết kế chi tiết tính năng & 13 bảng CSDL
-│   └── HANDOVER.md             # Hướng dẫn chi tiết cho tuần sau & người tiếp nhận
+│   └── yeucaucoban.md
 ├── seed.py                     # Nạp dữ liệu mẫu 3 chi nhánh, ĐH ABC, 14 user, 8 đầu sách, 48 bản
+├── run.py                      # Launcher Python (tự cài thư viện thiếu, seed & chạy Uvicorn)
+├── run.bat / run.sh            # Launcher 1-click cho Windows / macOS / Linux
 ├── requirements.txt
 ├── .gitignore
 └── README.md
@@ -139,61 +184,50 @@ LibrarySystem/
 
 ---
 
-## 5. Hướng dẫn cài đặt và chạy thử
+## 6. Hướng dẫn Cài đặt & Chạy thử
 
-### Yêu cầu môi trường
-- Python 3.11+
+### Chạy nhanh bằng Python (Khuyên dùng)
+```bash
+python run.py
+```
+*(Tự động cài đặt thư viện nếu thiếu ở môi trường dev, nạp `seed.py` nếu chưa có `library.db`, mở trình duyệt và chạy tại `http://127.0.0.1:8000`.)*
 
-### Chạy nhanh bằng script (Khuyên dùng)
-- **Bằng Python (mọi hệ điều hành)**:
-  ```bash
-  pip install -r requirements.txt
-  python run.py
-  ```
-  (Tự động nạp `seed.py` nếu chưa có `library.db`, mở trình duyệt và chạy server tại `http://127.0.0.1:8000`).
-- **Windows (1-click)**: Nhấp đúp file [run.bat](run.bat) hoặc chạy `run.bat` trong Terminal.
+- **Windows (1-click)**: Nhấp đúp file [run.bat](run.bat)
 - **macOS / Linux**: `chmod +x run.sh && ./run.sh`
+- **Kiểm tra sức khỏe server**: `GET http://127.0.0.1:8000/health`
 
-### Hoặc chạy thủ công từng bước
+### Chạy ở môi trường Production (PostgreSQL)
 ```bash
-# 1. Cài đặt thư viện
-pip install -r requirements.txt
-
-# 2. Khởi tạo CSDL & nạp dữ liệu mẫu
-python seed.py
-
-# 3. Chạy máy chủ web
-uvicorn app.main:app --reload
-```
-Mở trình duyệt tại: `http://127.0.0.1:8000`
-
-### Chuyển sang PostgreSQL (tùy chọn)
-```bash
+set APP_ENV=production
+set SECRET_KEY=your-strong-random-secret-key
 set DATABASE_URL=postgresql+psycopg2://user:password@localhost:5432/library_db
+uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
 ---
 
-## 6. Tài khoản mẫu để kiểm thử (Mật khẩu chung: `123456`)
+## 7. Tài khoản & Mật khẩu Đăng nhập Mẫu
 
-| Mã đăng nhập | Vai trò | Chi nhánh | Quyền hạn chính |
-| :--- | :--- | :--- | :--- |
-| `SV01` – `SV05` | Sinh viên | Dùng chung | Tìm sách, đặt giữ chỗ (khi `AVAILABLE`), xem sách mượn (**không** gia hạn) |
-| `GV01` – `GV03` | Giảng viên | Dùng chung | Tìm sách, đặt giữ chỗ, gia hạn 1 lần (+4 tháng) |
-| `TT10`, `TT03`, `TTNB` | Thủ thư | `CN10` / `CN03` / `CNNB` | Mượn/trả tại quầy, điều chuyển, thu phạt (chỉ thao tác chi nhánh mình) |
-| `KHO01` | Quản lý kho | Toàn hệ thống | Kiểm kê tồn kho 5 trạng thái, báo thất lạc |
-| `KT01` | Kế toán | Toàn hệ thống | Báo cáo tiền phạt, vi phạm & xuất CSV |
-| `ADMIN` | Admin | Toàn hệ thống | Cấu hình `Policy`, công tắc ưu tiên GV (CR-2), lịch nghỉ, đối tác, AuditLog |
+Xem file chi tiết tại [docs/ACCOUNTS.md](docs/ACCOUNTS.md). Mật khẩu chung mặc định cho dữ liệu mẫu là **`123456`**:
+
+| Mã đăng nhập | Mật khẩu | Vai trò | Chi nhánh | Quyền hạn chính |
+| :--- | :--- | :--- | :--- | :--- |
+| `SV01` – `SV05` | `123456` | `STUDENT` | Dùng chung | Tìm sách, giữ chỗ khi `AVAILABLE`, xem sách mượn (**không** gia hạn), ILL |
+| `GV01` – `GV03` | `123456` | `LECTURER` | Dùng chung | Tìm sách, giữ chỗ, gia hạn 1 lần (+4 tháng), ILL |
+| `TT10`, `TT03`, `TTNB` | `123456` | `LIBRARIAN` | `CN10` / `CN03` / `CNNB` | Mượn/trả tại quầy, điều chuyển, thu phạt, kiểm kê (đúng chi nhánh mình) |
+| `KHO01` | `123456` | `INVENTORY` | Toàn hệ thống | Kiểm kê 5 trạng thái, thêm bản sách, báo thất lạc |
+| `KT01` | `123456` | `ACCOUNTANT` | Toàn hệ thống | Báo cáo tiền phạt, vi phạm & xuất CSV |
+| `ADMIN` | `123456` | `ADMIN` | Toàn hệ thống | Cấu hình `Policy`, công tắc ưu tiên GV (CR-2), lịch nghỉ, đối tác, `AuditLog` |
 
 ---
 
-## 7. Hướng dẫn cho người sau & Kế hoạch tuần tiếp theo
+## 8. Lộ trình Tuần tiếp theo (Dành cho người tiếp nhận)
 
 ```mermaid
 flowchart LR
-    T1["Tuần hiện tại (Đã xong):<br/>Code 3 tầng + Seed + Docs"] --> T2["Tuần sau - Bước 1:<br/>Viết pytest (tests/)"]
+    T1["Tuần hiện tại (Đã xong):<br/>Code 3 tầng + Production Auth + Docs"] --> T2["Tuần sau - Bước 1:<br/>Viết pytest (tests/)"]
     T2 --> T3["Tuần sau - Bước 2:<br/>Chạy Test Case F1-F6 & CR-1/CR-2"]
     T3 --> T4["Tuần sau - Bước 3:<br/>Sửa lỗi & UAT Demo"]
 ```
 
-Chi tiết phân công cho **Dev, Tester và PM** trong tuần tiếp theo xem tại: [docs/HANDOVER.md](docs/HANDOVER.md).
+Chi tiết phân công cho **Tester, Dev và PM** xem tại: [docs/HANDOVER.md](docs/HANDOVER.md).

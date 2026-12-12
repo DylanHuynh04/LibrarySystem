@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Hướng dẫn đăng nhập (Help Guide){% endblock %}
+{% block content %}
+<div class="card" style="max-width: 780px; margin: 24px auto;">
+  <h2>Hướng dẫn đăng nhập Hệ thống Thư viện (Help Guide)</h2>
+  <p class="muted">Tài liệu hỗ trợ Bạn đọc và Nhân sự thư viện khi đăng nhập và sử dụng hệ thống.</p>
+
+  <h3>1. Quy định tài khoản đăng nhập</h3>
+  <ul>
+    <li>Hệ thống sử dụng <strong>tài khoản duy nhất của nhà trường</strong> (mã Sinh viên, mã Giảng viên hoặc mã Nhân sự), <strong>không hỗ trợ tự đăng ký</strong> tài khoản mới.</li>
+    <li>Định dạng mã đăng nhập theo vai trò:
+      <ul>
+        <li><strong>Sinh viên:</strong> <code>SV...</code> (ví dụ: <code>SV01</code>) — Tìm sách, đặt giữ chỗ, xem sách đang mượn (không gia hạn).</li>
+        <li><strong>Giảng viên:</strong> <code>GV...</code> (ví dụ: <code>GV01</code>) — Tìm sách, đặt giữ chỗ, gia hạn tối đa 1 lần (+4 tháng).</li>
+        <li><strong>Thủ thư chi nhánh:</strong> <code>TT10</code> (Quận 10), <code>TT03</code> (Quận 3), <code>TTNB</code> (Nhà Bè) — Thao tác tại quầy đúng chi nhánh phụ trách.</li>
+        <li><strong>Quản lý kho / Kế toán / Admin:</strong> <code>KHO01</code>, <code>KT01</code>, <code>ADMIN</code>.</li>
+      </ul>
+    </li>
+  </ul>
+
+  <h3>2. Bảo mật &amp; Xử lý sự cố thường gặp</h3>
+  <ul>
+    <li><strong>Tạm khóa do nhập sai nhiều lần:</strong> Nếu nhập sai mật khẩu quá <strong>5 lần liên tiếp</strong>, tài khoản sẽ tạm khóa trong <strong>5 phút</strong> để đảm bảo an toàn.</li>
+    <li><strong>Thời hạn phiên đăng nhập:</strong> Phiên đăng nhập có hiệu lực trong <strong>8 giờ</strong>. Khi sử dụng máy tính công cộng tại thư viện, vui lòng bấm <strong>Đăng xuất</strong> sau khi hoàn tất.</li>
+    <li><strong>Đổi mật khẩu:</strong> Sau khi đăng nhập thành công, chọn <strong>Đổi mật khẩu</strong> trên thanh menu để cập nhật mật khẩu cá nhân (tối thiểu 6 ký tự).</li>
+    <li><strong>Quên mật khẩu hoặc tài khoản bị khóa:</strong> Vui lòng liên hệ Quầy Thủ thư chi nhánh gần nhất (<code>CN10</code>, <code>CN03</code>, <code>CNNB</code>) hoặc Văn phòng Khoa để được hỗ trợ.</li>
+  </ul>
+
+  {% if not is_production %}
+  <div class="alert alert-ok" style="margin-top:16px;">
+    <strong>Ghi chú môi trường thử nghiệm (Development / UAT):</strong><br />
+    Các mã tài khoản mẫu đã được nạp sẵn qua <code>seed.py</code>: <code>SV01</code>–<code>SV05</code>, <code>GV01</code>–<code>GV03</code>, <code>TT10</code>, <code>TT03</code>, <code>TTNB</code>, <code>KHO01</code>, <code>KT01</code>, <code>ADMIN</code> (xem mật khẩu khởi tạo trong <code>README.md</code>).
+  </div>
+  {% endif %}
+
+  <div style="margin-top:16px;">
+    <a class="btn" href="/login">Quay lại trang Đăng nhập</a>
+  </div>
+</div>
+{% endblock %}
+
