@@ -133,7 +133,14 @@ LibrarySystem/
 ### Yêu cầu môi trường
 - Python 3.11+
 
-### Các bước chạy
+### Chạy nhanh bằng script (Khuyên dùng)
+- **Windows**: Nhấp đúp file [run.bat](run.bat) hoặc chạy `run.bat` trong Terminal (tự tạo `.venv`, cài thư viện, chạy `seed.py` lần đầu, mở trình duyệt và khởi động server).
+- **macOS / Linux**:
+  ```bash
+  chmod +x run.sh && ./run.sh
+  ```
+
+### Hoặc chạy thủ công từng bước
 ```bash
 # 1. Cài đặt thư viện
 pip install -r requirements.txt
