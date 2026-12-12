@@ -1,6 +1,23 @@
 # Tài liệu Bàn giao & Hướng dẫn làm việc Tuần tiếp theo
 
-Tài liệu này hướng dẫn các thành viên **Dev, Tester, PM** tiếp nhận mã nguồn hiện tại và triển khai các công việc của tuần tiếp theo.
+Tài liệu này hướng dẫn các thành viên **Dev, Tester, PM** sau khi **`git clone`** repository này về máy để tiếp tục hoàn thiện giai đoạn kiểm thử (`pytest`) và nghiệm thu.
+
+---
+
+## 0. Quy trình bắt buộc cho người tiếp nhận sau khi `git clone`
+
+```bash
+# 1. Clone repo về máy và chạy thử ứng dụng
+git clone https://github.com/DylanHuynh04/LibrarySystem.git
+cd LibrarySystem
+python run.py
+```
+
+Sau khi chạy ổn định trên máy:
+1. **Tạo thư mục `tests/`** ở thư mục gốc (`LibrarySystem/tests/`) để viết các file kiểm thử tự động `.py` bằng `pytest` (gợi ý chia theo module: `conftest.py`, `test_fine_calculator.py`, `test_auth.py`, `test_catalog_search.py`, `test_borrow_return.py`, `test_reservations.py`, `test_transfers_ill.py`).
+2. **Chạy kiểm thử**: `pytest -v` và kiểm tra toàn bộ các ca biên, phân quyền chi nhánh, đồng thời, giả lập `app.clock.set_mock_now(...)`.
+3. **Ghi lại tài liệu kiểm thử vào thư mục `docs/`**: Tạo file báo cáo kết quả kiểm thử (ví dụ: `docs/TEST_REPORT.md`) ghi rõ các test case đã kiểm, kết quả Pass/Fail, ngày giờ chạy, lỗi phát hiện/đã sửa và đối chiếu ma trận truy vết `F1–F6`, `CR-1`, `CR-2`.
+4. **Đẩy kết quả lên GitHub**: Commit cả thư mục `tests/` và file báo cáo trong `docs/` lên nhánh `main` (hoặc nhánh làm việc của tuần).
 
 ---
 

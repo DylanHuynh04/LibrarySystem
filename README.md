@@ -330,13 +330,18 @@ Xem file chi tiết tại [docs/ACCOUNTS.md](docs/ACCOUNTS.md). Mật khẩu chu
 
 ---
 
-## 8. Lộ trình Tuần tiếp theo (Dành cho người tiếp nhận)
+## 8. Ghi chú cho người tiếp nhận sau khi `git clone` (Tuần tiếp theo)
+
+Khi **`git clone`** repository này về để làm tiếp:
+1. **Chạy thử ứng dụng**: `git clone https://github.com/DylanHuynh04/LibrarySystem.git` → `cd LibrarySystem` → `python run.py`.
+2. **Tạo thư mục `tests/`**: Viết các file kiểm thử `.py` bằng `pytest` (gợi ý: `conftest.py`, `test_fine_calculator.py`, `test_auth.py`, `test_catalog_search.py`, `test_borrow_return.py`, `test_reservations.py`, `test_transfers_ill.py`) và chạy `pytest -v`.
+3. **Lưu tài liệu kiểm thử vào `docs/`**: Sau khi kiểm thử xong, ghi lại đầy đủ báo cáo kết quả kiểm thử đã kiểm (test case, Pass/Fail, bug report, ma trận truy vết) vào thư mục `docs/` (ví dụ: `docs/TEST_REPORT.md`).
 
 ```mermaid
 flowchart LR
-    T1["Tuần hiện tại (Đã xong):<br/>Code 3 tầng + Production Auth + Docs"] --> T2["Tuần sau - Bước 1:<br/>Viết pytest (tests/)"]
-    T2 --> T3["Tuần sau - Bước 2:<br/>Chạy Test Case F1-F6 & CR-1/CR-2"]
-    T3 --> T4["Tuần sau - Bước 3:<br/>Sửa lỗi & UAT Demo"]
+    T1["Tuần hiện tại (Đã xong):<br/>Code 3 tầng + Production Auth + Docs"] --> T2["Sau khi git clone:<br/>Tạo thư mục tests/*.py"]
+    T2 --> T3["Chạy pytest -v<br/>(F1-F6, CR-1, CR-2)"]
+    T3 --> T4["Ghi báo cáo kiểm thử<br/>vào docs/TEST_REPORT.md & Push"]
 ```
 
 Chi tiết phân công cho **Tester, Dev và PM** xem tại: [docs/HANDOVER.md](docs/HANDOVER.md).
