@@ -81,7 +81,9 @@ Chi tiết đặc tả đầy đủ xem tại [docs/DESIGN.md](docs/DESIGN.md).
 
 ---
 
-## 4. Thiết kế Cơ sở dữ liệu (13 Bảng)
+## 4. Thiết kế Cơ sở dữ liệu (13 Bảng) & Mô hình ERD
+
+Xem đặc tả chi tiết từng cột, kiểu dữ liệu, khóa ngoại (`FK`), ràng buộc `UNIQUE`, chỉ mục (`INDEX`) của toàn bộ **13 bảng CSDL** tại: [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md).
 
 | Nhóm | Bảng | Vai trò |
 | :--- | :--- | :--- |
@@ -89,22 +91,115 @@ Chi tiết đặc tả đầy đủ xem tại [docs/DESIGN.md](docs/DESIGN.md).
 | **Catalog** | `books`, `copies` | Đầu sách dùng chung (`*_norm` có index) và bản sách mã vạch duy nhất (`AVAILABLE`, `HELD`, `ON_LOAN`, `IN_TRANSIT`, `LOST`) |
 | **Circulation** | `loans`, `reservations`, `fines`, `transfer_requests`, `ill_requests` | Mượn/trả/gia hạn + ghi chú biên bản offline, hàng đợi giữ chỗ, phạt/vi phạm, điều chuyển A↔B, ILL (CR-1) |
 
-### 4.1 Sơ đồ Thực thể Kết hợp (ER Diagram)
+### 4.1 Sơ đồ Thực thể Kết hợp Đầy đủ (Full ERD)
 
 ```mermaid
 erDiagram
-    BRANCH ||--o{ COPY : "owns"
-    BRANCH ||--o{ HOLIDAY : "configures"
-    BOOK ||--o{ COPY : "has"
-    BOOK ||--o{ RESERVATION : "queued_for"
-    USER ||--o{ LOAN : "borrows"
-    USER ||--o{ RESERVATION : "places"
-    USER ||--o{ FINE : "incurs"
-    COPY ||--o{ LOAN : "lent_in"
-    COPY ||--o{ TRANSFER_REQUEST : "moved_by"
-    LOAN ||--o| FINE : "generates"
-    PARTNER_LIBRARY ||--o{ ILL_REQUEST : "supplies"
-    USER ||--o{ ILL_REQUEST : "requests"
+    branches {
+        string code PK
+        string name
+        string area
+        int closed_weekday
+    }
+    partner_libraries {
+        string code PK
+        string name
+        string status
+    }
+    users {
+        int id PK
+        string user_code UK
+        string role
+        string branch_code FK
+    }
+    policies {
+        int id PK
+        string key UK
+        string value
+    }
+    holidays {
+        int id PK
+        string branch_code FK
+        date holiday_date
+    }
+    audit_logs {
+        int id PK
+        string actor_code
+        string action
+        string entity_type
+        datetime created_at
+    }
+    books {
+        int id PK
+        string isbn UK
+        string title_norm
+        string author_norm
+    }
+    copies {
+        int id PK
+        string barcode UK
+        int book_id FK
+        string branch_code FK
+        string status
+    }
+    loans {
+        int id PK
+        int user_id FK
+        int copy_id FK
+        date borrow_date
+        date due_date
+        date return_date
+        string status
+        string idempotency_key UK
+    }
+    reservations {
+        int id PK
+        int user_id FK
+        int book_id FK
+        int copy_id FK
+        string pickup_branch_code FK
+        string status
+        datetime expires_at
+    }
+    fines {
+        int id PK
+        int loan_id FK
+        int user_id FK
+        int late_days
+        int amount_vnd
+        int deducted_points
+        string point_type
+        boolean paid
+    }
+    transfer_requests {
+        int id PK
+        int copy_id FK
+        string from_branch_code FK
+        string to_branch_code FK
+        string reason
+        string status
+    }
+    ill_requests {
+        int id PK
+        string partner_code FK
+        int user_id FK
+        string branch_code FK
+        string status
+    }
+
+    branches ||--o{ copies : "owns"
+    branches ||--o{ holidays : "configures"
+    branches ||--o{ users : "manages"
+    books ||--o{ copies : "has"
+    books ||--o{ reservations : "queued_for"
+    users ||--o{ loans : "borrows"
+    users ||--o{ reservations : "places"
+    users ||--o{ fines : "incurs"
+    copies ||--o{ loans : "lent_in"
+    copies ||--o{ transfer_requests : "moved_by"
+    loans ||--o| fines : "generates"
+    partner_libraries ||--o{ ill_requests : "supplies"
+    users ||--o{ ill_requests : "requests"
 ```
 
 ### 4.2 Vòng đời Bản sách (Copy State Machine)
@@ -148,6 +243,19 @@ sequenceDiagram
     Router-->>TT: Hiển thị kết quả
 ```
 
+### 4.4 Luồng Trả sách Khác chi nhánh (Mượn A, Trả B) & Giữ chỗ
+
+```mermaid
+flowchart TD
+    R["Trả sách chi nhánh A tại quầy B"] --> F["Tính ngày mở cửa trễ & lập Fine (nếu trễ)"]
+    F --> C{"Có người chờ sách tại B?"}
+    C -->|"Có"| K["Đổi sở hữu sang B, gán HELD (3 ngày)"]
+    C -->|"Không"| T["Copy -> IN_TRANSIT + TransferRequest (B -> A)"]
+    T --> D{"Xác nhận của Thủ thư"}
+    D -->|"Đã nhận tại A"| A1["Copy -> AVAILABLE tại A"]
+    D -->|"Giữ lại tại B"| B1["Đổi sở hữu sang B -> AVAILABLE"]
+```
+
 ---
 
 ## 5. Cấu trúc Thư mục Dự án
@@ -168,7 +276,8 @@ LibrarySystem/
 │   └── templates/              # 16 Templates Jinja2 tiếng Việt (gồm help.html, change_password.html)
 ├── docs/                       # Toàn bộ tài liệu dự án
 │   ├── ACCOUNTS.md             # Danh sách 14 tài khoản & mật khẩu đăng nhập
-│   ├── DESIGN.md               # Đặc tả chi tiết tính năng & 13 bảng CSDL
+│   ├── DATABASE_DESIGN.md      # Đặc tả chi tiết 13 bảng CSDL, khóa, index & sơ đồ
+│   ├── DESIGN.md               # Đặc tả chi tiết tính năng & luồng nghiệp vụ
 │   ├── HANDOVER.md             # Hướng dẫn bàn giao cho tuần sau (Tester/Dev/PM)
 │   ├── Bốn cuốn sách(2).docx
 │   ├── Bốn cuốn sách.md
