@@ -134,11 +134,14 @@ LibrarySystem/
 - Python 3.11+
 
 ### Chạy nhanh bằng script (Khuyên dùng)
-- **Windows**: Nhấp đúp file [run.bat](run.bat) hoặc chạy `run.bat` trong Terminal (tự tạo `.venv`, cài thư viện, chạy `seed.py` lần đầu, mở trình duyệt và khởi động server).
-- **macOS / Linux**:
+- **Bằng Python (mọi hệ điều hành)**:
   ```bash
-  chmod +x run.sh && ./run.sh
+  pip install -r requirements.txt
+  python run.py
   ```
+  (Tự động nạp `seed.py` nếu chưa có `library.db`, mở trình duyệt và chạy server tại `http://127.0.0.1:8000`).
+- **Windows (1-click)**: Nhấp đúp file [run.bat](run.bat) hoặc chạy `run.bat` trong Terminal.
+- **macOS / Linux**: `chmod +x run.sh && ./run.sh`
 
 ### Hoặc chạy thủ công từng bước
 ```bash
