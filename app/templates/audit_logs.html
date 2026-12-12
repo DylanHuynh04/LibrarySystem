@@ -3,6 +3,11 @@
 {% block content %}
 <div class="card">
   <h2>Nhật ký kiểm toán hệ thống (AuditLog)</h2>
+  <form method="get" action="/admin/audit-logs" style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+    <input type="text" name="action" value="{{ action_filter or '' }}" placeholder="Lọc hành động (vd CHECKOUT, RETURN)..." />
+    <input type="text" name="actor" value="{{ actor_filter or '' }}" placeholder="Lọc mã người thao tác (vd TT10, ADMIN)..." />
+    <button type="submit" class="btn btn-sm">Lọc</button>
+  </form>
   <table>
     <thead><tr><th>Thời gian</th><th>Người thao tác</th><th>Hành động</th><th>Đối tượng</th><th>Trước</th><th>Sau</th><th>Ghi chú</th></tr></thead>
     <tbody>
@@ -16,9 +21,10 @@
         <td><small>{{ l.after_state or '-' }}</small></td>
         <td>{{ l.note or '-' }}</td>
       </tr>
+      {% else %}
+      <tr><td colspan="7" class="muted">Không có bản ghi nhật ký phù hợp.</td></tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
 {% endblock %}
-

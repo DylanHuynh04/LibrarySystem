@@ -1,6 +1,28 @@
 {% extends "base.html" %}
-{% block title %}Kiểm kê tồn kho{% endblock %}
+{% block title %}Kiểm kê &amp; Nhập sách{% endblock %}
 {% block content %}
+<div class="card">
+  <h3>Thêm đầu sách / bản sách mới (R6)</h3>
+  <form method="post" action="/inventory/add" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:10px;">
+    <input type="text" name="isbn" required placeholder="ISBN (vd 978-604-9999-01-2)" />
+    <input type="text" name="title" required placeholder="Tên sách" />
+    <input type="text" name="author" required placeholder="Tác giả" />
+    <input type="text" name="barcode" required placeholder="Mã vạch (vd CN10-0099)" />
+    <select name="branch_code">
+      {% if user.role == 'LIBRARIAN' %}
+        <option value="{{ user.branch_code }}">{{ user.branch_code }}</option>
+      {% else %}
+        {% for b in branches %}
+          <option value="{{ b.code }}">{{ b.code }} - {{ b.name }}</option>
+        {% endfor %}
+      {% endif %}
+    </select>
+    <input type="text" name="shelf_location" placeholder="Vị trí kệ" />
+    <input type="text" name="category" placeholder="Thể loại" />
+    <button type="submit" class="btn">Thêm bản sách</button>
+  </form>
+</div>
+
 <div class="card">
   <h2>Kiểm kê bản sách</h2>
   <form method="get" action="/inventory" style="display:flex; gap:10px; flex-wrap:wrap;">
@@ -46,4 +68,3 @@
   </table>
 </div>
 {% endblock %}
-

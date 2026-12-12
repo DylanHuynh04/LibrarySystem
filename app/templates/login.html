@@ -1,28 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Đăng nhập hệ thống trường{% endblock %}
 {% block content %}
-<div class="card" style="max-width: 460px; margin: 40px auto;">
+<div class="card" style="max-width: 440px; margin: 48px auto;">
   <h2>Đăng nhập tài khoản trường</h2>
-  <p class="muted">Sử dụng mã Sinh viên, Giảng viên hoặc nhân sự thư viện. Hệ thống không hỗ trợ tự đăng ký.</p>
+  <p class="muted">Vui lòng sử dụng mã Sinh viên, Giảng viên hoặc Nhân sự do nhà trường cấp để truy cập hệ thống.</p>
   {% if error %}
     <div class="alert alert-err">{{ error }}</div>
   {% endif %}
   <form method="post" action="/login" style="display:flex; flex-direction:column; gap:12px;">
-    <label>Mã đăng nhập (SV/GV/Nhân sự)
-      <input type="text" name="user_code" required placeholder="VD: SV01, GV01, TT10, ADMIN" style="width:100%; margin-top:4px;" />
+    <input type="hidden" name="next" value="{{ next or '' }}" />
+    <label>Mã đăng nhập (SV / GV / Nhân sự)
+      <input type="text" name="user_code" required autocomplete="username" placeholder="Nhập mã tài khoản trường..." style="width:100%; margin-top:4px;" />
     </label>
     <label>Mật khẩu
-      <input type="password" name="password" required placeholder="Mặc định seed: 123456" style="width:100%; margin-top:4px;" />
+      <input type="password" name="password" required autocomplete="current-password" placeholder="Nhập mật khẩu..." style="width:100%; margin-top:4px;" />
     </label>
     <button type="submit" class="btn">Đăng nhập</button>
   </form>
-  <hr style="margin:18px 0; border:none; border-top:1px solid var(--border);" />
-  <div class="muted">
-    <strong>Tài khoản mẫu (mật khẩu: <code>123456</code>):</strong><br />
-    SV01–SV05 (Sinh viên) | GV01–GV03 (Giảng viên)<br />
-    TT10 (Thủ thư CN10) | TT03 (Thủ thư CN03) | TTNB (Thủ thư CNNB)<br />
-    KHO01 (Quản lý kho) | KT01 (Kế toán) | ADMIN (Quản trị)
-  </div>
 </div>
 {% endblock %}
-

@@ -4,7 +4,7 @@ Chịu trách nhiệm ghi nhận bất biến mọi thao tác quan trọng: mư�
 đặt giữ chỗ, thanh toán phạt, điều chuyển sách, đổi chính sách và chuyển trạng thái ILL.
 """
 import json
-from typing import Any, Optional
+from typing import Any, List, Optional
 from sqlalchemy.orm import Session
 
 from app.clock import get_now
@@ -12,7 +12,22 @@ from app.models import AuditLog
 
 
 class AuditService:
-    """Dịch vụ ghi nhật ký kiểm toán bất biến vào bảng audit_logs."""
+    """Dịch vụ ghi và tra cứu nhật ký kiểm toán bất biến trong bảng audit_logs."""
+
+    @staticmethod
+    def list_logs(
+        db: Session,
+        action_filter: Optional[str] = None,
+        actor_filter: Optional[str] = None,
+        limit: int = 200,
+    ) -> List[AuditLog]:
+        """Truy vấn danh sách nhật ký kiểm toán mới nhất, có thể lọc theo hành động hoặc người thao tác."""
+        q = db.query(AuditLog)
+        if action_filter:
+            q = q.filter(AuditLog.action == action_filter.strip().upper())
+        if actor_filter:
+            q = q.filter(AuditLog.actor_code == actor_filter.strip().upper())
+        return q.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(limit).all()
 
     @staticmethod
     def log(

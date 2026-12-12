@@ -6,7 +6,7 @@ Service Mượn liên thư viện (ILLService - CR-1 - Tầng Business Logic).
 - Mọi lần chuyển trạng thái đều ghi AuditLog.
 """
 from typing import Dict, List
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.clock import get_now
 from app.models import ILLRequest, PartnerLibrary, User
@@ -29,6 +29,16 @@ ILL_TRANSITIONS: Dict[str, List[str]] = {
 
 class ILLService:
     """Quản lý yêu cầu mượn liên thư viện với đối tác ĐH ABC."""
+
+    @staticmethod
+    def list_requests(db: Session, user: User) -> List[ILLRequest]:
+        """Lấy danh sách yêu cầu liên thư viện theo đúng phạm vi vai trò người dùng."""
+        q = db.query(ILLRequest).options(joinedload(ILLRequest.user), joinedload(ILLRequest.partner))
+        if user.role in ("STUDENT", "LECTURER"):
+            q = q.filter(ILLRequest.user_id == user.id)
+        elif user.role == "LIBRARIAN" and user.branch_code:
+            q = q.filter(ILLRequest.branch_code == user.branch_code)
+        return q.order_by(ILLRequest.created_at.desc()).all()
 
     @staticmethod
     def create_request(

@@ -18,9 +18,12 @@
 | **CO** | Cho mượn tại quầy (Checkout) | Thủ thư | Thủ thư chỉ thao tác tại chi nhánh mình (chặn ở API). Kiểm tra: bạn đọc hợp lệ -> bản sách `AVAILABLE` (hoặc `HELD` cho chính người đó) -> chưa vượt hạn mức. Chống bấm đúp (`idempotency_key`) & khóa nguyên tử chống quét trùng. Hạn trả rơi ngày đóng cửa tự dời sang ngày mở cửa kế tiếp. |
 | **F4** | Trả sách & Trả khác chi nhánh | Thủ thư | Hỗ trợ quét/nhập mã vạch. Trả khác chi nhánh (mượn A trả B): đóng khoản mượn ngay (không phạt thêm); nếu có người chờ tại B thì giữ lại B (`HELD`), ngược lại chuyển `IN_TRANSIT` về A để A xác nhận "Đã nhận" hoặc giữ lại B. Hỗ trợ nhập bù biên bản mất mạng (chọn ngày thực tế `borrow_date <= d <= today` + bắt buộc ghi chú số biên bản). |
 | **F5** | Tính phạt & Vi phạm | Hệ thống, Thủ thư, Kế toán | Ngày trễ = số ngày **MỞ CỬA** trong `(hạn trả, ngày trả]` (bỏ qua ngày nghỉ/lễ chi nhánh). SV: `min(2.000 * ngày, 200.000)`đ/cuốn + trừ 5 điểm rèn luyện (`REN_LUYEN`). GV: `0đ` + ghi vi phạm trừ 5 điểm thi đua (`THI_DUA`). |
-| **F6** | Dashboard, Kiểm kê & Bản đồ | Thủ thư, Kho, Kế toán, Admin | Thống kê theo chi nhánh (Thủ thư bị khóa theo chi nhánh mình). Kiểm kê 5 trạng thái (`Tổng = AVAILABLE + HELD + ON_LOAN + IN_TRANSIT + LOST`). Bản đồ Leaflet 3 chi nhánh + ĐH ABC + nút Chỉ đường Google Maps. |
+| **F6** | Dashboard, Kiểm kê, Nhập sách & Bản đồ | Thủ thư, Kho, Kế toán, Admin | Thống kê theo chi nhánh (Thủ thư bị khóa theo chi nhánh mình). Kiểm kê 5 trạng thái (`Tổng = AVAILABLE + HELD + ON_LOAN + IN_TRANSIT + LOST`), báo thất lạc, thêm đầu sách/bản sách mới (`R6 addBook`). Bản đồ Leaflet 3 chi nhánh + ĐH ABC + nút Chỉ đường Google Maps. |
+| **AUD** | Nhật ký kiểm toán (AuditLog) | Admin | Ghi bất biến mọi thao tác mượn/trả/gia hạn/phạt/chuyển/nhập sách/đổi chính sách; hỗ trợ lọc theo hành động và mã người thao tác. |
 | **CR-1** | Mượn liên thư viện (ĐH ABC) | SV, GV, Thủ thư, Admin | Vòng đời: `SUBMITTED -> APPROVED -> IN_TRANSIT -> RECEIVED_AT_BRANCH -> LOANED -> RETURNED -> SENT_BACK` (hoặc `REJECTED` kèm lý do). Khi đối tác ở trạng thái `PAUSED`, chặn tạo yêu cầu mới. |
 | **CR-2** | Công tắc ưu tiên Giảng viên | Admin | Công tắc `lecturer_priority_enabled` trong bảng `Policy` (mặc định `false`). Khi bật: GV đứng trước SV trong hàng đợi, cùng nhóm giữ FIFO, **không** đẩy người đã `READY_FOR_PICKUP`. |
+
+> **Nguyên tắc phân tầng nghiêm ngặt (`ARC-01`)**: Toàn bộ các file trong `app/routers/` **chỉ gọi `app/services/`**, không thực hiện bất kỳ `db.query(...)` trực tiếp nào ở tầng Presentation.
 
 ---
 

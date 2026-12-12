@@ -1,17 +1,15 @@
 """
 Router Danh mục & Chi nhánh (Tầng Presentation Layer).
-- Trang chủ điều hướng sang trang tìm kiếm sách.
-- Tìm kiếm đầu sách dùng chung theo tên, tác giả, ISBN (không dấu).
-- Xem chi tiết đầu sách, danh sách bản sách và hàng đợi giữ chỗ.
-- Xem thông tin 3 chi nhánh + thư viện đối tác ĐH ABC kèm bản đồ Leaflet & nút Chỉ đường.
+- Bắt buộc đăng nhập để truy cập hệ thống (require_user).
+- Tuân thủ nghiêm ngặt kiến trúc 3 tầng: chỉ gọi Service, không truy vấn CSDL trực tiếp.
 """
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.deps import get_current_user, templates
-from app.models import Branch, PartnerLibrary, User
+from app.deps import require_user, templates
+from app.models import User
 from app.services.catalog_service import CatalogService
 from app.services.policy_service import PolicyService
 from app.services.reservation_service import ReservationService
@@ -21,7 +19,7 @@ router = APIRouter(tags=["catalog"])
 
 @router.get("/")
 def home():
-    """Trang gốc: chuyển hướng mặc định sang trang tìm kiếm sách."""
+    """Trang gốc: chuyển hướng sang trang tìm kiếm sách (sẽ tự động yêu cầu đăng nhập nếu chưa có phiên)."""
     return RedirectResponse(url="/books", status_code=302)
 
 
@@ -31,10 +29,10 @@ def search_books_page(
     q: str = Query(default=""),
     branch: str = Query(default=""),
     db: Session = Depends(get_db),
-    user: User | None = Depends(get_current_user),
+    user: User = Depends(require_user),
 ):
     """Hiển thị giao diện tìm kiếm sách và số bản còn/tổng theo từng chi nhánh."""
-    branches = db.query(Branch).order_by(Branch.code).all()
+    branches = CatalogService.list_branches(db)
     results = CatalogService.search_books(db, query=q, branch_code=branch or None)
     return templates.TemplateResponse(
         request,
@@ -56,11 +54,11 @@ def book_detail_page(
     msg: str = Query(default=""),
     err: str = Query(default=""),
     db: Session = Depends(get_db),
-    user: User | None = Depends(get_current_user),
+    user: User = Depends(require_user),
 ):
     """Hiển thị chi tiết đầu sách, các bản sách vật lý, nút đặt giữ chỗ và hàng đợi."""
     detail = CatalogService.get_book_detail(db, book_id)
-    branches = db.query(Branch).order_by(Branch.code).all()
+    branches = CatalogService.list_branches(db)
     queue = ReservationService.get_queue_for_book(db, book_id)
     cfg = PolicyService.get_config(db)
     return templates.TemplateResponse(
@@ -85,11 +83,11 @@ def book_detail_page(
 def branches_page(
     request: Request,
     db: Session = Depends(get_db),
-    user: User | None = Depends(get_current_user),
+    user: User = Depends(require_user),
 ):
     """Hiển thị thông tin 3 chi nhánh + ĐH ABC, bản đồ tương tác Leaflet và nút Chỉ đường Google Maps."""
-    branches = db.query(Branch).order_by(Branch.code).all()
-    partners = db.query(PartnerLibrary).order_by(PartnerLibrary.code).all()
+    branches = CatalogService.list_branches(db)
+    partners = CatalogService.list_partners(db)
     return templates.TemplateResponse(
         request,
         "branches.html",

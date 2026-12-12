@@ -8,7 +8,7 @@ Service Mượn, Trả và Gia hạn sách (BorrowService - Tầng Business Logi
 - Gia hạn: chỉ áp dụng cho Giảng viên (1 lần +4 tháng, chưa quá hạn, không có người chờ).
 """
 from datetime import date
-from typing import Dict, Optional
+from typing import Dict, List, Optional, Set
 from sqlalchemy import and_
 from sqlalchemy.orm import Session, joinedload
 
@@ -24,7 +24,40 @@ from app.utils import add_months, format_date_vn
 
 
 class BorrowService:
-    """Xử lý nghiệp vụ cho mượn tại quầy, trả sách và gia hạn."""
+    """Xử lý nghiệp vụ cho mượn tại quầy, trả sách, gia hạn và tra cứu khoản mượn."""
+
+    @staticmethod
+    def get_user_loans(db: Session, user_id: int) -> List[Loan]:
+        """Lấy danh sách các khoản mượn của riêng một bạn đọc (My Loans)."""
+        return (
+            db.query(Loan)
+            .options(joinedload(Loan.copy).joinedload(Copy.book), joinedload(Loan.fine))
+            .filter(Loan.user_id == user_id)
+            .order_by(Loan.status.asc(), Loan.due_date.asc())
+            .all()
+        )
+
+    @staticmethod
+    def get_renewable_loan_ids(db: Session, user: User, loans: List[Loan]) -> Set[int]:
+        """Xác định tập hợp ID các khoản mượn mà Giảng viên được phép gia hạn."""
+        if user.role != "LECTURER":
+            return set()
+        cfg = PolicyService.get_config(db)
+        today = get_today()
+        renewable_ids: Set[int] = set()
+        for ln in loans:
+            if ln.status == "ON_LOAN" and today <= ln.due_date and ln.renew_count < cfg["lecturer_max_renewals"]:
+                waiting = (
+                    db.query(Reservation)
+                    .filter(
+                        Reservation.book_id == ln.copy.book_id,
+                        Reservation.status.in_(("PENDING", "PENDING_TRANSFER")),
+                    )
+                    .count()
+                )
+                if waiting == 0:
+                    renewable_ids.add(ln.id)
+        return renewable_ids
 
     @staticmethod
     def checkout(

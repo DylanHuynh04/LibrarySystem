@@ -25,6 +25,55 @@ class ReservationService:
     """Quản lý đặt giữ chỗ trực tuyến, hàng đợi FIFO/ưu tiên GV và hết hạn giữ 3 ngày."""
 
     @staticmethod
+    def get_user_reservations(db: Session, user_id: int) -> List[Reservation]:
+        """Lấy danh sách các lệnh giữ chỗ của một bạn đọc."""
+        return (
+            db.query(Reservation)
+            .options(joinedload(Reservation.book), joinedload(Reservation.copy))
+            .filter(Reservation.user_id == user_id)
+            .order_by(Reservation.created_at.desc())
+            .all()
+        )
+
+    @staticmethod
+    def get_ready_holds_for_branch(db: Session, branch_code: str) -> List[Reservation]:
+        """Lấy danh sách giữ chỗ đang Sẵn sàng nhận tại một chi nhánh."""
+        return (
+            db.query(Reservation)
+            .options(joinedload(Reservation.user), joinedload(Reservation.book), joinedload(Reservation.copy))
+            .filter(
+                Reservation.pickup_branch_code == branch_code,
+                Reservation.status == "READY_FOR_PICKUP",
+            )
+            .order_by(Reservation.expires_at.asc())
+            .all()
+        )
+
+    @staticmethod
+    def get_pending_transfers_for_branch(db: Session, branch_code: str) -> tuple[List[Reservation], dict]:
+        """
+        Lấy các lệnh giữ chỗ đang chờ điều chuyển và map các bản sách AVAILABLE tại branch_code
+        để Thủ thư tạo lệnh điều chuyển thủ công.
+        """
+        pending_transfers = (
+            db.query(Reservation)
+            .options(joinedload(Reservation.book), joinedload(Reservation.user))
+            .filter(Reservation.status == "PENDING_TRANSFER")
+            .order_by(Reservation.created_at.asc())
+            .all()
+        )
+        local_avail_map = {}
+        for r in pending_transfers:
+            avail = (
+                db.query(Copy)
+                .filter(Copy.book_id == r.book_id, Copy.branch_code == branch_code, Copy.status == "AVAILABLE")
+                .all()
+            )
+            if avail:
+                local_avail_map[r.id] = avail
+        return pending_transfers, local_avail_map
+
+    @staticmethod
     def get_queue_for_book(db: Session, book_id: int) -> List[Reservation]:
         """
         Trả về hàng đợi giữ chỗ của một đầu sách:

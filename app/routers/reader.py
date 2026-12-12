@@ -1,22 +1,20 @@
 """
 Router Bạn đọc (Tầng Presentation Layer - Sinh viên & Giảng viên).
-- Xem danh sách sách đang mượn (My Loans) và giữ chỗ của bản thân.
-- Gia hạn sách (chỉ hiển thị và cho phép đối với Giảng viên).
-- Đặt giữ chỗ và hủy giữ chỗ trực tuyến.
-- Xem khoản phạt / vi phạm cá nhân.
-- Gửi và theo dõi yêu cầu Mượn liên thư viện (CR-1).
+- Tuân thủ nghiêm ngặt kiến trúc 3 tầng: chỉ gọi Service, không truy vấn CSDL trực tiếp.
 """
 from urllib.parse import quote_plus
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 
 from app.clock import get_today
 from app.database import get_db
 from app.deps import require_roles, require_user, templates
-from app.models import Branch, Copy, Fine, ILLRequest, Loan, PartnerLibrary, Reservation, User
+from app.models import User
 from app.services.borrow_service import BorrowService
+from app.services.catalog_service import CatalogService
 from app.services.exceptions import BusinessError
+from app.services.fine_calculator import FineCalculator
 from app.services.ill_service import ILLService
 from app.services.policy_service import PolicyService
 from app.services.reservation_service import ReservationService
@@ -33,38 +31,10 @@ def my_loans_page(
     user: User = Depends(require_user),
 ):
     """Hiển thị sách đang mượn và danh sách giữ chỗ của chính bạn đọc đang đăng nhập."""
-    loans = (
-        db.query(Loan)
-        .options(joinedload(Loan.copy).joinedload(Copy.book), joinedload(Loan.fine))
-        .filter(Loan.user_id == user.id)
-        .order_by(Loan.status.asc(), Loan.due_date.asc())
-        .all()
-    )
-    reservations = (
-        db.query(Reservation)
-        .options(joinedload(Reservation.book), joinedload(Reservation.copy))
-        .filter(Reservation.user_id == user.id)
-        .order_by(Reservation.created_at.desc())
-        .all()
-    )
+    loans = BorrowService.get_user_loans(db, user.id)
+    reservations = ReservationService.get_user_reservations(db, user.id)
     cfg = PolicyService.get_config(db)
-    today = get_today()
-
-    # Xác định các khoản mượn đủ điều kiện gia hạn (chỉ dành cho Giảng viên)
-    renewable_ids = set()
-    if user.role == "LECTURER":
-        for ln in loans:
-            if ln.status == "ON_LOAN" and today <= ln.due_date and ln.renew_count < cfg["lecturer_max_renewals"]:
-                waiting = (
-                    db.query(Reservation)
-                    .filter(
-                        Reservation.book_id == ln.copy.book_id,
-                        Reservation.status.in_(("PENDING", "PENDING_TRANSFER")),
-                    )
-                    .count()
-                )
-                if waiting == 0:
-                    renewable_ids.add(ln.id)
+    renewable_ids = BorrowService.get_renewable_loan_ids(db, user, loans)
 
     return templates.TemplateResponse(
         request,
@@ -75,7 +45,7 @@ def my_loans_page(
             "reservations": reservations,
             "renewable_ids": renewable_ids,
             "max_renewals": cfg["lecturer_max_renewals"],
-            "today": today,
+            "today": get_today(),
             "msg": msg,
             "err": err,
         },
@@ -139,13 +109,7 @@ def my_fines_page(
     user: User = Depends(require_user),
 ):
     """Hiển thị lịch sử khoản phạt tiền và điểm trừ rèn luyện/thi đua của người dùng."""
-    fines = (
-        db.query(Fine)
-        .options(joinedload(Fine.loan).joinedload(Loan.copy).joinedload(Copy.book))
-        .filter(Fine.user_id == user.id)
-        .order_by(Fine.created_at.desc())
-        .all()
-    )
+    fines = FineCalculator.get_user_fines(db, user.id)
     total_unpaid = sum(f.amount_vnd for f in fines if not f.paid)
     return templates.TemplateResponse(
         request,
@@ -163,14 +127,9 @@ def ill_page(
     user: User = Depends(require_user),
 ):
     """Trang Mượn liên thư viện (CR-1): bạn đọc gửi yêu cầu; Thủ thư/Admin duyệt chuyển trạng thái."""
-    partners = db.query(PartnerLibrary).order_by(PartnerLibrary.code).all()
-    branches = db.query(Branch).order_by(Branch.code).all()
-    q = db.query(ILLRequest).options(joinedload(ILLRequest.user), joinedload(ILLRequest.partner))
-    if user.role in ("STUDENT", "LECTURER"):
-        q = q.filter(ILLRequest.user_id == user.id)
-    elif user.role == "LIBRARIAN" and user.branch_code:
-        q = q.filter(ILLRequest.branch_code == user.branch_code)
-    requests_list = q.order_by(ILLRequest.created_at.desc()).all()
+    partners = CatalogService.list_partners(db)
+    branches = CatalogService.list_branches(db)
+    requests_list = ILLService.list_requests(db, user)
     return templates.TemplateResponse(
         request,
         "ill.html",

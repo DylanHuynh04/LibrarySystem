@@ -1,10 +1,6 @@
 """
 Router Quản trị, Kiểm kê & Kế toán (Tầng Presentation Layer).
-- Dashboard quản trị theo chi nhánh (Thủ thư chỉ xem chi nhánh mình; Admin/Kho/Kế toán xem tất cả hoặc lọc).
-- Kiểm kê tồn kho và báo mất bản sách (LOST).
-- Báo cáo tiền phạt / vi phạm và xuất file CSV (hỗ trợ UTF-8 BOM cho Excel).
-- Cấu hình chính sách động (Policy), công tắc ưu tiên GV (CR-2), lịch nghỉ/lễ theo chi nhánh,
-  trạng thái đối tác ĐH ABC và xem Nhật ký kiểm toán (AuditLog).
+- Tuân thủ nghiêm ngặt kiến trúc 3 tầng: chỉ gọi Service, không truy vấn CSDL trực tiếp.
 """
 import csv
 import io
@@ -12,11 +8,12 @@ from datetime import date
 from urllib.parse import quote_plus
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import require_roles, templates
-from app.models import AuditLog, Branch, Copy, Holiday, PartnerLibrary, User
+from app.models import User
+from app.services.audit_service import AuditService
 from app.services.calendar_service import CalendarService
 from app.services.catalog_service import CatalogService
 from app.services.dashboard_service import DashboardService
@@ -36,7 +33,7 @@ def dashboard_page(
 ):
     """Hiển thị Dashboard thống kê vận hành và tồn kho 5 trạng thái."""
     summary = DashboardService.get_summary(db, actor, branch_filter=branch or None)
-    branches = db.query(Branch).order_by(Branch.code).all()
+    branches = CatalogService.list_branches(db)
     return templates.TemplateResponse(
         request,
         "dashboard.html",
@@ -58,15 +55,10 @@ def inventory_page(
     db: Session = Depends(get_db),
     actor: User = Depends(require_roles("LIBRARIAN", "INVENTORY", "ADMIN")),
 ):
-    """Trang kiểm kê bản sách theo chi nhánh và trạng thái."""
+    """Trang kiểm kê bản sách theo chi nhánh và trạng thái, kèm biểu mẫu nhập sách/bản sách mới."""
     effective_branch = actor.branch_code if actor.role == "LIBRARIAN" else (branch or None)
-    q = db.query(Copy).options(joinedload(Copy.book)).order_by(Copy.barcode.asc())
-    if effective_branch:
-        q = q.filter(Copy.branch_code == effective_branch)
-    if status:
-        q = q.filter(Copy.status == status)
-    copies = q.limit(200).all()
-    branches = db.query(Branch).order_by(Branch.code).all()
+    copies = CatalogService.list_copies(db, branch_code=effective_branch, status=status or None)
+    branches = CatalogService.list_branches(db)
     return templates.TemplateResponse(
         request,
         "inventory.html",
@@ -80,6 +72,26 @@ def inventory_page(
             "err": err,
         },
     )
+
+
+@router.post("/inventory/add")
+def add_book_copy(
+    isbn: str = Form(...),
+    title: str = Form(...),
+    author: str = Form(...),
+    branch_code: str = Form(...),
+    barcode: str = Form(...),
+    shelf_location: str = Form(default=""),
+    category: str = Form(default=""),
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("LIBRARIAN", "INVENTORY", "ADMIN")),
+):
+    """Thêm đầu sách và bản sách mới vào kho (R6 addBook)."""
+    try:
+        CatalogService.add_book_and_copy(db, actor, isbn, title, author, branch_code, barcode, shelf_location, category)
+        return RedirectResponse(url=f"/inventory?msg={quote_plus('Đã thêm bản sách mới thành công')}", status_code=303)
+    except BusinessError as exc:
+        return RedirectResponse(url=f"/inventory?err={quote_plus(exc.message)}", status_code=303)
 
 
 @router.post("/copies/{copy_id}/lost")
@@ -107,7 +119,7 @@ def fine_reports_page(
     """Trang báo cáo tiền phạt và vi phạm điểm rèn luyện / thi đua."""
     effective_branch = actor.branch_code if actor.role == "LIBRARIAN" else (branch or None)
     report = DashboardService.get_fine_report(db, branch_filter=effective_branch)
-    branches = db.query(Branch).order_by(Branch.code).all()
+    branches = CatalogService.list_branches(db)
     return templates.TemplateResponse(
         request,
         "reports_fines.html",
@@ -131,7 +143,7 @@ def export_fines_csv(
     report = DashboardService.get_fine_report(db, branch_filter=effective_branch)
 
     output = io.StringIO()
-    output.write("\ufeff")  # Thêm BOM UTF-8 để mở trực tiếp bằng Excel không lỗi font tiếng Việt
+    output.write("\ufeff")
     writer = csv.writer(output)
     writer.writerow(["Ma ban doc", "Ho ten", "Vai tro", "Ma vach", "So ngay tre", "Tien phat (VND)", "Diem tru", "Loai diem", "Trang thai"])
     for f in report["fines"]:
@@ -164,9 +176,9 @@ def admin_settings_page(
 ):
     """Trang cấu hình Admin: Chính sách (Policy), Ngày nghỉ/lễ chi nhánh và Thư viện đối tác."""
     policies = PolicyService.get_all(db)
-    holidays = db.query(Holiday).order_by(Holiday.holiday_date.asc()).all()
-    branches = db.query(Branch).order_by(Branch.code).all()
-    partners = db.query(PartnerLibrary).order_by(PartnerLibrary.code).all()
+    holidays = CalendarService.list_holidays(db)
+    branches = CatalogService.list_branches(db)
+    partners = CatalogService.list_partners(db)
     return templates.TemplateResponse(
         request,
         "admin_settings.html",
@@ -247,13 +259,15 @@ def toggle_partner(
 @router.get("/admin/audit-logs", response_class=HTMLResponse)
 def audit_logs_page(
     request: Request,
+    action: str = Query(default=""),
+    actor: str = Query(default=""),
     db: Session = Depends(get_db),
     admin: User = Depends(require_roles("ADMIN")),
 ):
-    """Hiển thị 200 bản ghi Nhật ký kiểm toán (AuditLog) gần nhất."""
-    logs = db.query(AuditLog).order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(200).all()
+    """Hiển thị Nhật ký kiểm toán (AuditLog), hỗ trợ lọc theo hành động và người thao tác."""
+    logs = AuditService.list_logs(db, action_filter=action or None, actor_filter=actor or None)
     return templates.TemplateResponse(
         request,
         "audit_logs.html",
-        {"user": admin, "logs": logs},
+        {"user": admin, "logs": logs, "action_filter": action, "actor_filter": actor},
     )

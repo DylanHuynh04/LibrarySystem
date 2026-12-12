@@ -1,19 +1,16 @@
 """
 Router Quầy Lưu thông dành cho Thủ thư (Tầng Presentation Layer).
-- Mọi thao tác đều kiểm tra vai trò LIBRARIAN và giới hạn theo chi nhánh phụ trách ở tầng API.
-- Cho mượn tại quầy (Checkout), Trả sách (bao gồm trả khác chi nhánh & nhập bù biên bản mất mạng).
-- Điều chuyển sách giữa các chi nhánh, xác nhận đã nhận / giữ lại chi nhánh trả.
-- Thu tiền phạt, kiểm tra hết hạn giữ chỗ 3 ngày và chuyển trạng thái ILL.
+- Tuân thủ nghiêm ngặt kiến trúc 3 tầng: chỉ gọi Service, không truy vấn CSDL trực tiếp.
 """
 from datetime import date
 from urllib.parse import quote_plus
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import require_roles, templates
-from app.models import Copy, Fine, Loan, Reservation, TransferRequest, User
+from app.models import User
 from app.services.borrow_service import BorrowService
 from app.services.exceptions import BusinessError
 from app.services.fine_calculator import FineCalculator
@@ -35,58 +32,10 @@ def circulation_desk(
 ):
     """Hiển thị màn hình quầy mượn/trả dành riêng cho chi nhánh của Thủ thư."""
     branch = librarian.branch_code
-
-    # Các yêu cầu giữ chỗ đang chờ điều chuyển mà chi nhánh này có bản AVAILABLE
-    pending_transfers = (
-        db.query(Reservation)
-        .options(joinedload(Reservation.book), joinedload(Reservation.user))
-        .filter(Reservation.status == "PENDING_TRANSFER")
-        .order_by(Reservation.created_at.asc())
-        .all()
-    )
-    local_avail_map = {}
-    for r in pending_transfers:
-        avail = (
-            db.query(Copy)
-            .filter(Copy.book_id == r.book_id, Copy.branch_code == branch, Copy.status == "AVAILABLE")
-            .all()
-        )
-        if avail:
-            local_avail_map[r.id] = avail
-
-    # Các lệnh điều chuyển đang vận chuyển liên quan đến chi nhánh này
-    transfers = (
-        db.query(TransferRequest)
-        .options(joinedload(TransferRequest.copy).joinedload(Copy.book))
-        .filter(
-            TransferRequest.status == "IN_TRANSIT",
-            (TransferRequest.from_branch_code == branch) | (TransferRequest.to_branch_code == branch),
-        )
-        .order_by(TransferRequest.created_at.desc())
-        .all()
-    )
-
-    # Danh sách sách đang được giữ sẵn sàng nhận tại chi nhánh này
-    ready_holds = (
-        db.query(Reservation)
-        .options(joinedload(Reservation.user), joinedload(Reservation.book), joinedload(Reservation.copy))
-        .filter(
-            Reservation.pickup_branch_code == branch,
-            Reservation.status == "READY_FOR_PICKUP",
-        )
-        .order_by(Reservation.expires_at.asc())
-        .all()
-    )
-
-    # Các khoản phạt chưa thanh toán để thủ thư thu tiền
-    unpaid_fines = (
-        db.query(Fine)
-        .options(joinedload(Fine.user), joinedload(Fine.loan).joinedload(Loan.copy).joinedload(Copy.book))
-        .filter(Fine.paid == False)
-        .order_by(Fine.created_at.desc())
-        .limit(30)
-        .all()
-    )
+    pending_transfers, local_avail_map = ReservationService.get_pending_transfers_for_branch(db, branch)
+    transfers = TransferService.get_in_transit_for_branch(db, branch)
+    ready_holds = ReservationService.get_ready_holds_for_branch(db, branch)
+    unpaid_fines = FineCalculator.get_unpaid_fines(db)
 
     return templates.TemplateResponse(
         request,

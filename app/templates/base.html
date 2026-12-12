@@ -81,7 +81,10 @@
           <a href="/admin/audit-logs">Audit Log</a>
         {% endif %}
         <span style="font-size:0.86rem; color:#bfdbfe;">{{ user.user_code }} ({{ user.role }})</span>
-        <a href="/logout" style="color:#fecaca;">Đăng xuất</a>
+        <a href="/change-password">Đổi mật khẩu</a>
+        <form method="post" action="/logout" style="display:inline; margin:0;">
+          <button type="submit" style="background:none; border:none; color:#fecaca; cursor:pointer; font-size:0.92rem; padding:0;">Đăng xuất</button>
+        </form>
       {% else %}
         <a href="/login">Đăng nhập</a>
       {% endif %}

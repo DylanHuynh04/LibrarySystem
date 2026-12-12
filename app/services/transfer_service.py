@@ -5,6 +5,7 @@ Service Điều chuyển sách giữa các chi nhánh (TransferService - Tầng 
 - Xác nhận "Giữ lại tại chi nhánh trả" khi trả khác chi nhánh (đổi chi nhánh sở hữu của bản sách).
 """
 from datetime import timedelta
+from typing import List
 from sqlalchemy.orm import Session, joinedload
 
 from app.clock import get_now
@@ -17,6 +18,21 @@ from app.services.reservation_service import ReservationService
 
 class TransferService:
     """Quản lý điều chuyển bản sách giữa CN10, CN03 và CNNB."""
+
+    @staticmethod
+    def get_in_transit_for_branch(db: Session, branch_code: str) -> List[TransferRequest]:
+        """Lấy các lệnh điều chuyển đang vận chuyển liên quan đến chi nhánh."""
+        return (
+            db.query(TransferRequest)
+            .options(joinedload(TransferRequest.copy).joinedload(Copy.book))
+            .filter(
+                TransferRequest.status == "IN_TRANSIT",
+                (TransferRequest.from_branch_code == branch_code)
+                | (TransferRequest.to_branch_code == branch_code),
+            )
+            .order_by(TransferRequest.created_at.desc())
+            .all()
+        )
 
     @staticmethod
     def create_reservation_transfer(db: Session, librarian: User, reservation_id: int, copy_id: int) -> TransferRequest:

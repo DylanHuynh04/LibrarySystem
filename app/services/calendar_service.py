@@ -5,7 +5,7 @@ Service Lịch làm việc theo chi nhánh (CalendarService - Tầng Business Lo
 - Đếm số ngày MỞ CỬA trong khoảng (hạn trả, ngày trả] để tính phạt chính xác.
 """
 from datetime import date, timedelta
-from typing import Set
+from typing import List, Set
 from sqlalchemy.orm import Session
 
 from app.models import Branch, Holiday
@@ -15,6 +15,11 @@ from app.services.exceptions import BusinessError
 
 class CalendarService:
     """Quản lý lịch nghỉ/lễ theo chi nhánh và tính toán ngày mở cửa."""
+
+    @staticmethod
+    def list_holidays(db: Session) -> List[Holiday]:
+        """Lấy toàn bộ danh sách ngày nghỉ/lễ của các chi nhánh."""
+        return db.query(Holiday).order_by(Holiday.holiday_date.asc()).all()
 
     @staticmethod
     def get_closed_dates(db: Session, branch_code: str) -> Set[date]:

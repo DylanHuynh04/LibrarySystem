@@ -5,17 +5,40 @@ Service Tính tiền phạt & Ghi nhận vi phạm (FineCalculator - Tầng Busi
 - Giảng viên: 0đ tiền phạt, ghi nhận vi phạm trừ 5 điểm thi đua (THI_DUA).
 """
 from datetime import date, timedelta
-from typing import Any, Callable, Dict, Set
-from sqlalchemy.orm import Session
+from typing import Any, Callable, Dict, List, Set
+from sqlalchemy.orm import Session, joinedload
 
 from app.clock import get_now
-from app.models import Fine, User
+from app.models import Copy, Fine, Loan, User
 from app.services.audit_service import AuditService
 from app.services.exceptions import BusinessError
 
 
 class FineCalculator:
-    """Tính toán tiền phạt quá hạn và xử lý thanh toán khoản phạt."""
+    """Tính toán tiền phạt quá hạn, truy vấn khoản phạt và xử lý thanh toán."""
+
+    @staticmethod
+    def get_user_fines(db: Session, user_id: int) -> List[Fine]:
+        """Lấy danh sách khoản phạt và vi phạm của một bạn đọc."""
+        return (
+            db.query(Fine)
+            .options(joinedload(Fine.loan).joinedload(Loan.copy).joinedload(Copy.book))
+            .filter(Fine.user_id == user_id)
+            .order_by(Fine.created_at.desc())
+            .all()
+        )
+
+    @staticmethod
+    def get_unpaid_fines(db: Session, limit: int = 30) -> List[Fine]:
+        """Lấy danh sách các khoản phạt tiền chưa thanh toán để hiển thị tại quầy Thủ thư."""
+        return (
+            db.query(Fine)
+            .options(joinedload(Fine.user), joinedload(Fine.loan).joinedload(Loan.copy).joinedload(Copy.book))
+            .filter(Fine.paid == False)
+            .order_by(Fine.created_at.desc())
+            .limit(limit)
+            .all()
+        )
 
     @staticmethod
     def calculate(

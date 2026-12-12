@@ -9,7 +9,7 @@ from typing import Dict, List, Optional
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import Book, Branch, Copy, User
+from app.models import Book, Branch, Copy, PartnerLibrary, User
 from app.services.audit_service import AuditService
 from app.services.exceptions import BusinessError
 from app.utils import normalize_isbn, normalize_text
@@ -17,6 +17,97 @@ from app.utils import normalize_isbn, normalize_text
 
 class CatalogService:
     """Quản lý tìm kiếm danh mục dùng chung và kiểm kê bản sách vật lý."""
+
+    @staticmethod
+    def list_branches(db: Session) -> List[Branch]:
+        """Lấy danh sách tất cả chi nhánh sắp xếp theo mã."""
+        return db.query(Branch).order_by(Branch.code).all()
+
+    @staticmethod
+    def list_partners(db: Session) -> List[PartnerLibrary]:
+        """Lấy danh sách các thư viện đối tác."""
+        return db.query(PartnerLibrary).order_by(PartnerLibrary.code).all()
+
+    @staticmethod
+    def list_copies(
+        db: Session,
+        branch_code: Optional[str] = None,
+        status: Optional[str] = None,
+        limit: int = 200,
+    ) -> List[Copy]:
+        """Lấy danh sách bản sách vật lý phục vụ kiểm kê, có lọc theo chi nhánh và trạng thái."""
+        q = db.query(Copy).options(selectinload(Copy.book)).order_by(Copy.barcode.asc())
+        if branch_code:
+            q = q.filter(Copy.branch_code == branch_code)
+        if status:
+            q = q.filter(Copy.status == status)
+        return q.limit(limit).all()
+
+    @staticmethod
+    def add_book_and_copy(
+        db: Session,
+        actor: User,
+        isbn: str,
+        title: str,
+        author: str,
+        branch_code: str,
+        barcode: str,
+        shelf_location: str = "",
+        category: str = "",
+    ) -> Copy:
+        """
+        Thêm đầu sách (nếu ISBN chưa có) và tạo bản sách vật lý mới (đáp ứng R6 addBook).
+        Thủ thư chỉ được thêm bản sách cho chi nhánh của mình.
+        """
+        if actor.role not in ("LIBRARIAN", "INVENTORY", "ADMIN"):
+            raise BusinessError("Bạn không có quyền thêm sách mới", 403)
+        if actor.role == "LIBRARIAN" and branch_code != actor.branch_code:
+            raise BusinessError("Thủ thư chỉ được nhập bản sách cho chi nhánh của mình", 403)
+
+        clean_barcode = (barcode or "").strip().upper()
+        if not clean_barcode:
+            raise BusinessError("Mã vạch bản sách không được để trống")
+        if db.query(Copy).filter(Copy.barcode == clean_barcode).first():
+            raise BusinessError(f"Mã vạch {clean_barcode} đã tồn tại trong hệ thống")
+
+        branch = db.query(Branch).filter(Branch.code == branch_code).first()
+        if not branch:
+            raise BusinessError(f"Chi nhánh {branch_code} không tồn tại", 404)
+
+        isbn_norm = normalize_isbn(isbn)
+        book = db.query(Book).filter(Book.isbn_norm == isbn_norm).first()
+        if not book:
+            book = Book(
+                isbn=isbn.strip(),
+                isbn_norm=isbn_norm,
+                title=title.strip(),
+                title_norm=normalize_text(title),
+                author=author.strip(),
+                author_norm=normalize_text(author),
+                category=category.strip() or None,
+            )
+            db.add(book)
+            db.flush()
+
+        copy = Copy(
+            barcode=clean_barcode,
+            book_id=book.id,
+            branch_code=branch_code,
+            status="AVAILABLE",
+            shelf_location=shelf_location.strip() or None,
+        )
+        db.add(copy)
+        AuditService.log(
+            db,
+            actor_code=actor.user_code,
+            action="ADD_COPY",
+            entity_type="Copy",
+            entity_id=clean_barcode,
+            after_state={"isbn": book.isbn, "title": book.title, "branch": branch_code},
+        )
+        db.commit()
+        db.refresh(copy)
+        return copy
 
     @staticmethod
     def search_books(
