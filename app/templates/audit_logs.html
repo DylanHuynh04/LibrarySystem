@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Nhật ký kiểm toán (Audit Log){% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Nhật ký kiểm toán hệ thống (AuditLog)</h2>
+  <table>
+    <thead><tr><th>Thời gian</th><th>Người thao tác</th><th>Hành động</th><th>Đối tượng</th><th>Trước</th><th>Sau</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+      {% for l in logs %}
+      <tr>
+        <td class="muted">{{ format_datetime_vn(l.created_at) }}</td>
+        <td><strong>{{ l.actor_code }}</strong></td>
+        <td><code>{{ l.action }}</code></td>
+        <td>{{ l.entity_type }} #{{ l.entity_id }}</td>
+        <td><small>{{ l.before_state or '-' }}</small></td>
+        <td><small>{{ l.after_state or '-' }}</small></td>
+        <td>{{ l.note or '-' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Báo cáo tiền phạt &amp; Vi phạm{% endblock %}
+{% block content %}
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+    <h2>Báo cáo Tiền phạt &amp; Vi phạm</h2>
+    <a class="btn btn-success btn-sm" href="/reports/fines/export?branch={{ selected_branch }}">Xuất CSV</a>
+  </div>
+  {% if user.role != 'LIBRARIAN' %}
+  <form method="get" action="/reports/fines" style="display:flex; gap:8px; margin-top:10px;">
+    <select name="branch">
+      <option value="">Tất cả chi nhánh</option>
+      {% for b in branches %}
+        <option value="{{ b.code }}" {% if selected_branch == b.code %}selected{% endif %}>{{ b.code }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-sm">Lọc</button>
+  </form>
+  {% endif %}
+  <p style="margin-top:12px;">
+    <strong>Tổng tiền phạt phát sinh:</strong> {{ "{:,}".format(report.total_amount) }} đ |
+    <strong>Chưa thu:</strong> <span style="color:var(--danger);">{{ "{:,}".format(report.total_unpaid) }} đ</span>
+  </p>
+</div>
+
+<div class="card">
+  <table>
+    <thead><tr><th>Mã bạn đọc</th><th>Họ tên</th><th>Vai trò</th><th>Mã vạch</th><th>Trễ</th><th>Tiền phạt</th><th>Điểm trừ</th><th>Trạng thái</th></tr></thead>
+    <tbody>
+      {% for f in report.fines %}
+      <tr>
+        <td>{{ f.user.user_code }}</td>
+        <td>{{ f.user.full_name }}</td>
+        <td>{{ f.user.role }}</td>
+        <td><code>{{ f.loan.copy.barcode }}</code></td>
+        <td>{{ f.late_days }} ngày</td>
+        <td>{{ "{:,}".format(f.amount_vnd) }} đ</td>
+        <td>-{{ f.deducted_points }} ({{ f.point_type }})</td>
+        <td>{% if f.paid %}<span class="badge badge-AVAILABLE">Đã hoàn tất</span>{% else %}<span class="badge badge-LOST">Chưa thu</span>{% endif %}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="muted">Chưa có dữ liệu phạt/vi phạm.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Khoản phạt &amp; Vi phạm{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Khoản phạt &amp; Vi phạm của {{ user.full_name }} ({{ user.user_code }})</h2>
+  {% if user.role == 'STUDENT' %}
+    <p><strong>Tổng tiền phạt chưa thanh toán:</strong> <span style="color:var(--danger); font-size:1.1rem;">{{ "{:,}".format(total_unpaid) }} đ</span></p>
+  {% else %}
+    <p class="muted">Giảng viên không bị phạt tiền, chỉ ghi nhận vi phạm để trừ điểm thi đua.</p>
+  {% endif %}
+  <table>
+    <thead>
+      <tr><th>Mã vạch</th><th>Tên sách</th><th>Số ngày trễ</th><th>Tiền phạt</th><th>Điểm trừ</th><th>Loại điểm</th><th>Trạng thái</th></tr>
+    </thead>
+    <tbody>
+      {% for f in fines %}
+      <tr>
+        <td><code>{{ f.loan.copy.barcode }}</code></td>
+        <td>{{ f.loan.copy.book.title }}</td>
+        <td>{{ f.late_days }} ngày</td>
+        <td>{{ "{:,}".format(f.amount_vnd) }} đ</td>
+        <td>-{{ f.deducted_points }}</td>
+        <td>{{ f.point_type }}</td>
+        <td>{% if f.paid %}<span class="badge badge-AVAILABLE">Đã hoàn tất</span>{% else %}<span class="badge badge-LOST">Chưa thanh toán</span>{% endif %}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="muted">Không có khoản phạt hay vi phạm nào.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+

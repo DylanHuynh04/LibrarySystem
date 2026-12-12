@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ book.title }}{% endblock %}
+{% block content %}
+<div class="card">
+  <a href="/books" class="muted">&larr; Quay lại tìm kiếm</a>
+  <h2 style="margin-top:8px;">{{ book.title }}</h2>
+  <p><strong>Tác giả:</strong> {{ book.author }} | <strong>ISBN:</strong> <code>{{ book.isbn }}</code> | <strong>Nhà xuất bản:</strong> {{ book.publisher or '-' }} ({{ book.publish_year or '-' }})</p>
+  <p><strong>Khả dụng:</strong> {{ available_count }} / {{ total_count }} bản</p>
+
+  {% if user and user.role in ['STUDENT', 'LECTURER'] %}
+    {% if available_count > 0 %}
+      <form method="post" action="/books/{{ book.id }}/reserve" style="display:flex; gap:10px; align-items:center; margin-top:12px;">
+        <label>Chọn chi nhánh nhận:
+          <select name="pickup_branch_code">
+            {% for b in branches %}
+              <option value="{{ b.code }}">{{ b.code }} - {{ b.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button type="submit" class="btn">Đặt giữ chỗ</button>
+      </form>
+    {% else %}
+      <div class="alert alert-err" style="margin-top:12px;">
+        Không thể đặt giữ chỗ: Sách hiện không có bản Khả dụng (sách đang được mượn, kể cả quá hạn, không được đặt giữ chỗ theo quy định).
+      </div>
+    {% endif %}
+  {% endif %}
+</div>
+
+<div class="card">
+  <h3>Danh sách bản sách (Copy)</h3>
+  <table>
+    <thead>
+      <tr><th>Mã vạch</th><th>Chi nhánh sở hữu</th><th>Vị trí kệ</th><th>Trạng thái</th></tr>
+    </thead>
+    <tbody>
+      {% for c in copies %}
+      <tr>
+        <td><code>{{ c.barcode }}</code></td>
+        <td>{{ c.branch_code }}</td>
+        <td>{{ c.shelf_location or '-' }}</td>
+        <td><span class="badge badge-{{ c.status }}">{{ c.status }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>Hàng đợi giữ chỗ {% if lecturer_priority_enabled %}<span class="badge badge-HELD">Ưu tiên Giảng viên: BẬT</span>{% else %}<span class="badge">FIFO</span>{% endif %}</h3>
+  <table>
+    <thead>
+      <tr><th>STT</th><th>Bạn đọc</th><th>Vai trò</th><th>Chi nhánh nhận</th><th>Trạng thái</th><th>Thời gian đặt</th><th>Hạn nhận</th></tr>
+    </thead>
+    <tbody>
+      {% for r in queue %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td>{{ r.user.user_code }}</td>
+        <td>{{ r.user.role }}</td>
+        <td>{{ r.pickup_branch_code }}</td>
+        <td><span class="badge badge-{{ r.status }}">{{ r.status }}</span></td>
+        <td>{{ format_datetime_vn(r.created_at) }}</td>
+        <td>{{ format_datetime_vn(r.expires_at) }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="muted">Chưa có ai trong hàng đợi.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+

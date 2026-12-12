@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Chi nhánh &amp; Bản đồ{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Hệ thống 3 Chi nhánh &amp; Thư viện Liên kết</h2>
+  <div id="map" style="height: 380px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 16px;"></div>
+  <table>
+    <thead>
+      <tr><th>Mã</th><th>Tên thư viện</th><th>Địa chỉ</th><th>SĐT / Giờ mở cửa</th><th>Chỉ đường</th></tr>
+    </thead>
+    <tbody>
+      {% for b in branches %}
+      <tr>
+        <td><strong>{{ b.code }}</strong></td>
+        <td>{{ b.name }}</td>
+        <td>{{ b.address }}</td>
+        <td>{{ b.phone }}<br /><span class="muted">{{ b.opening_hours }}</span></td>
+        <td><a class="btn btn-sm" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination={{ b.latitude }},{{ b.longitude }}">Chỉ đường</a></td>
+      </tr>
+      {% endfor %}
+      {% for p in partners %}
+      <tr style="background:#f8fafc;">
+        <td><strong>{{ p.code }}</strong> <span class="badge">Đối tác</span></td>
+        <td>{{ p.name }} ({{ p.status }})</td>
+        <td>{{ p.address }}</td>
+        <td>{{ p.phone }}<br /><a href="{{ p.website_url }}" target="_blank">Trang web ĐH ABC</a></td>
+        <td><a class="btn btn-sm btn-secondary" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination={{ p.latitude }},{{ p.longitude }}">Chỉ đường</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<script>
+  const map = L.map('map').setView([10.762622, 106.682], 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap'
+  }).addTo(map);
+  const points = [
+    {% for b in branches %}
+      { name: "{{ b.code }} - {{ b.name }}", lat: {{ b.latitude }}, lng: {{ b.longitude }}, addr: "{{ b.address }}" },
+    {% endfor %}
+    {% for p in partners %}
+      { name: "[Đối tác] {{ p.name }}", lat: {{ p.latitude }}, lng: {{ p.longitude }}, addr: "{{ p.address }}" },
+    {% endfor %}
+  ];
+  points.forEach(pt => {
+    L.marker([pt.lat, pt.lng]).addTo(map).bindPopup(`<strong>${pt.name}</strong><br>${pt.addr}`);
+  });
+</script>
+{% endblock %}
+

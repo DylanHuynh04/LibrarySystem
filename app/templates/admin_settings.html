@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Cấu hình chính sách &amp; Lịch nghỉ{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Chính sách hệ thống (Bảng Policy - Không hard-code)</h2>
+  <table>
+    <thead><tr><th>Khóa</th><th>Mô tả</th><th>Giá trị</th><th>Cập nhật</th></tr></thead>
+    <tbody>
+      {% for p in policies %}
+      <tr>
+        <td><code>{{ p.key }}</code></td>
+        <td>{{ p.description }}</td>
+        <td>
+          <form method="post" action="/admin/policies" style="display:flex; gap:6px;">
+            <input type="hidden" name="key" value="{{ p.key }}" />
+            {% if p.key == 'lecturer_priority_enabled' %}
+              <select name="value">
+                <option value="false" {% if p.value == 'false' %}selected{% endif %}>TẮT (FIFO)</option>
+                <option value="true" {% if p.value == 'true' %}selected{% endif %}>BẬT (Ưu tiên GV)</option>
+              </select>
+            {% else %}
+              <input type="text" name="value" value="{{ p.value }}" style="width:110px;" />
+            {% endif %}
+            <button type="submit" class="btn btn-sm">Lưu</button>
+          </form>
+        </td>
+        <td class="muted">{{ format_datetime_vn(p.updated_at) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>Cấu hình ngày nghỉ / lễ theo chi nhánh</h3>
+  <form method="post" action="/admin/holidays" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+    <select name="branch_code">
+      {% for b in branches %}
+        <option value="{{ b.code }}">{{ b.code }} - {{ b.name }}</option>
+      {% endfor %}
+    </select>
+    <input type="date" name="holiday_date_str" required />
+    <input type="text" name="reason" placeholder="Lý do (VD: Lễ 30/4)" required style="min-width:220px;" />
+    <button type="submit" class="btn btn-sm">Thêm ngày nghỉ</button>
+  </form>
+  <table>
+    <thead><tr><th>Chi nhánh</th><th>Ngày nghỉ</th><th>Lý do</th><th></th></tr></thead>
+    <tbody>
+      {% for h in holidays %}
+      <tr>
+        <td>{{ h.branch_code }}</td>
+        <td>{{ format_date_vn(h.holiday_date) }}</td>
+        <td>{{ h.reason }}</td>
+        <td>
+          <form method="post" action="/admin/holidays/{{ h.id }}/delete">
+            <button type="submit" class="btn btn-sm btn-danger">Xóa</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>Quản lý Thư viện đối tác</h3>
+  <table>
+    <thead><tr><th>Mã</th><th>Tên</th><th>Trạng thái</th><th>Thay đổi</th></tr></thead>
+    <tbody>
+      {% for pt in partners %}
+      <tr>
+        <td>{{ pt.code }}</td>
+        <td>{{ pt.name }}</td>
+        <td><span class="badge">{{ pt.status }}</span></td>
+        <td>
+          <form method="post" action="/admin/partners/{{ pt.code }}/status" style="display:flex; gap:6px;">
+            <select name="new_status">
+              <option value="ACTIVE" {% if pt.status == 'ACTIVE' %}selected{% endif %}>ACTIVE</option>
+              <option value="PAUSED" {% if pt.status == 'PAUSED' %}selected{% endif %}>PAUSED (Tạm dừng)</option>
+            </select>
+            <button type="submit" class="btn btn-sm">Cập nhật</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+

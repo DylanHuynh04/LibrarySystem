@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Tìm kiếm sách{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Tra cứu danh mục sách dùng chung (CN10, CN03, CNNB)</h2>
+  <form method="get" action="/books" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+    <input type="text" name="q" value="{{ query }}" placeholder="Nhập tên sách, tác giả hoặc ISBN (hỗ trợ không dấu)..." style="flex:1; min-width:250px;" />
+    <select name="branch">
+      <option value="">Tất cả chi nhánh</option>
+      {% for b in branches %}
+        <option value="{{ b.code }}" {% if selected_branch == b.code %}selected{% endif %}>{{ b.code }} - {{ b.name }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn">Tìm kiếm</button>
+  </form>
+</div>
+
+<div class="card">
+  <h3>Kết quả ({{ results|length }} đầu sách)</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Tên sách</th>
+        <th>Tác giả</th>
+        <th>ISBN</th>
+        <th>CN10 (Còn/Tổng)</th>
+        <th>CN03 (Còn/Tổng)</th>
+        <th>CNNB (Còn/Tổng)</th>
+        <th>Tổng còn</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in results %}
+      <tr>
+        <td><strong>{{ item.book.title }}</strong><br /><span class="muted">{{ item.book.category or '' }}</span></td>
+        <td>{{ item.book.author }}</td>
+        <td><code>{{ item.book.isbn }}</code></td>
+        <td>{{ item.branch_stats.get('CN10', {}).get('available', 0) }} / {{ item.branch_stats.get('CN10', {}).get('total', 0) }}</td>
+        <td>{{ item.branch_stats.get('CN03', {}).get('available', 0) }} / {{ item.branch_stats.get('CN03', {}).get('total', 0) }}</td>
+        <td>{{ item.branch_stats.get('CNNB', {}).get('available', 0) }} / {{ item.branch_stats.get('CNNB', {}).get('total', 0) }}</td>
+        <td><strong>{{ item.total_available }} / {{ item.total_copies }}</strong></td>
+        <td><a class="btn btn-sm" href="/books/{{ item.book.id }}">Chi tiết</a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="muted">Không tìm thấy sách phù hợp.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+

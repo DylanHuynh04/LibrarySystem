@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Kiểm kê tồn kho{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Kiểm kê bản sách</h2>
+  <form method="get" action="/inventory" style="display:flex; gap:10px; flex-wrap:wrap;">
+    {% if user.role != 'LIBRARIAN' %}
+    <select name="branch">
+      <option value="">Tất cả chi nhánh</option>
+      {% for b in branches %}
+        <option value="{{ b.code }}" {% if selected_branch == b.code %}selected{% endif %}>{{ b.code }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    <select name="status">
+      <option value="">Tất cả trạng thái</option>
+      {% for s in ['AVAILABLE', 'HELD', 'ON_LOAN', 'IN_TRANSIT', 'LOST'] %}
+        <option value="{{ s }}" {% if selected_status == s %}selected{% endif %}>{{ s }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-sm">Lọc</button>
+  </form>
+</div>
+
+<div class="card">
+  <table>
+    <thead><tr><th>Mã vạch</th><th>Tên sách</th><th>Chi nhánh</th><th>Vị trí</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+    <tbody>
+      {% for c in copies %}
+      <tr>
+        <td><code>{{ c.barcode }}</code></td>
+        <td>{{ c.book.title }}</td>
+        <td>{{ c.branch_code }}</td>
+        <td>{{ c.shelf_location or '-' }}</td>
+        <td><span class="badge badge-{{ c.status }}">{{ c.status }}</span></td>
+        <td>
+          {% if c.status != 'LOST' %}
+          <form method="post" action="/copies/{{ c.id }}/lost" style="display:inline;">
+            <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('Xác nhận đánh dấu bản sách {{ c.barcode }} là Thất lạc?');">Báo thất lạc</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+

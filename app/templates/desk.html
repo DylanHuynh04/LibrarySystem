@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Quầy mượn / trả - {{ user.branch_code }}{% endblock %}
+{% block content %}
+<div class="grid">
+  <div class="card">
+    <h3>Cho mượn tại quầy ({{ user.branch_code }})</h3>
+    <form method="post" action="/desk/checkout" style="display:flex; flex-direction:column; gap:10px;" onsubmit="this.querySelector('button').disabled=true;">
+      <input type="hidden" name="idempotency_key" id="idemKey" />
+      <label>Mã người mượn (SV/GV)
+        <input type="text" name="borrower_code" required placeholder="VD: SV01, GV01" style="width:100%; margin-top:4px;" />
+      </label>
+      <label>Mã vạch sách
+        <input type="text" name="barcode" required placeholder="VD: {{ user.branch_code }}-0001" style="width:100%; margin-top:4px;" />
+      </label>
+      <button type="submit" class="btn">Xác nhận cho mượn</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>Trả sách tại quầy ({{ user.branch_code }})</h3>
+    <form method="post" action="/desk/return" style="display:flex; flex-direction:column; gap:10px;">
+      <label>Mã vạch sách
+        <input type="text" name="barcode" required placeholder="Quét hoặc nhập mã vạch..." style="width:100%; margin-top:4px;" />
+      </label>
+      <label>Ngày trả thực tế (chỉ điền nếu nhập bù biên bản mất mạng)
+        <input type="date" name="return_date_str" style="width:100%; margin-top:4px;" />
+      </label>
+      <label>Ghi chú trả sách (bắt buộc kèm số biên bản khi nhập bù)
+        <input type="text" name="return_note" placeholder="VD: Biên bản số BB-2026-001" style="width:100%; margin-top:4px;" />
+      </label>
+      <button type="submit" class="btn btn-success">Xác nhận trả sách</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center;">
+    <h3>Sách sẵn sàng nhận tại {{ user.branch_code }} ({{ ready_holds|length }})</h3>
+    <form method="post" action="/reservations/expire">
+      <button type="submit" class="btn btn-sm btn-secondary">Kiểm tra hết hạn 3 ngày</button>
+    </form>
+  </div>
+  <table>
+    <thead><tr><th>Bạn đọc</th><th>Đầu sách</th><th>Mã vạch đang giữ</th><th>Hạn nhận</th></tr></thead>
+    <tbody>
+      {% for r in ready_holds %}
+      <tr>
+        <td>{{ r.user.user_code }} - {{ r.user.full_name }}</td>
+        <td>{{ r.book.title }}</td>
+        <td><code>{{ r.copy.barcode if r.copy else '-' }}</code></td>
+        <td>{{ format_datetime_vn(r.expires_at) }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="muted">Không có sách đang giữ chờ nhận.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>Yêu cầu giữ chỗ cần điều chuyển từ {{ user.branch_code }}</h3>
+  <table>
+    <thead><tr><th>Bạn đọc</th><th>Đầu sách</th><th>Chi nhánh nhận</th><th>Chọn bản sách xuất chuyển</th></tr></thead>
+    <tbody>
+      {% for r in pending_transfers %}
+        {% if r.id in local_avail_map %}
+        <tr>
+          <td>{{ r.user.user_code }}</td>
+          <td>{{ r.book.title }}</td>
+          <td>{{ r.pickup_branch_code }}</td>
+          <td>
+            <form method="post" action="/transfers/create" style="display:flex; gap:8px;">
+              <input type="hidden" name="reservation_id" value="{{ r.id }}" />
+              <select name="copy_id">
+                {% for c in local_avail_map[r.id] %}
+                  <option value="{{ c.id }}">{{ c.barcode }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-sm">Tạo lệnh điều chuyển</button>
+            </form>
+          </td>
+        </tr>
+        {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>Sách đang vận chuyển liên quan đến {{ user.branch_code }} ({{ transfers|length }})</h3>
+  <table>
+    <thead><tr><th>Mã vạch</th><th>Tên sách</th><th>Từ &rarr; Đến</th><th>Lý do</th><th>Thao tác</th></tr></thead>
+    <tbody>
+      {% for t in transfers %}
+      <tr>
+        <td><code>{{ t.copy.barcode }}</code></td>
+        <td>{{ t.copy.book.title }}</td>
+        <td>{{ t.from_branch_code }} &rarr; {{ t.to_branch_code }}</td>
+        <td>{{ t.reason }}</td>
+        <td style="display:flex; gap:6px;">
+          {% if t.to_branch_code == user.branch_code %}
+            <form method="post" action="/transfers/{{ t.id }}/receive">
+              <button type="submit" class="btn btn-sm btn-success">Đã nhận tại {{ user.branch_code }}</button>
+            </form>
+          {% endif %}
+          {% if t.reason == 'CROSS_BRANCH_RETURN' %}
+            <form method="post" action="/transfers/{{ t.id }}/keep">
+              <button type="submit" class="btn btn-sm btn-secondary">Giữ lại tại {{ t.from_branch_code }}</button>
+            </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="muted">Không có sách đang vận chuyển.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>Khoản phạt chưa thanh toán</h3>
+  <table>
+    <thead><tr><th>Bạn đọc</th><th>Mã vạch</th><th>Trễ</th><th>Số tiền</th><th>Thao tác</th></tr></thead>
+    <tbody>
+      {% for f in unpaid_fines %}
+      <tr>
+        <td>{{ f.user.user_code }} - {{ f.user.full_name }}</td>
+        <td><code>{{ f.loan.copy.barcode }}</code></td>
+        <td>{{ f.late_days }} ngày</td>
+        <td>{{ "{:,}".format(f.amount_vnd) }} đ</td>
+        <td>
+          <form method="post" action="/fines/{{ f.id }}/pay">
+            <button type="submit" class="btn btn-sm btn-success">Đã thanh toán</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="muted">Không có khoản phạt chưa thu.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<script>
+  document.getElementById('idemKey').value = 'CO-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+</script>
+{% endblock %}
+

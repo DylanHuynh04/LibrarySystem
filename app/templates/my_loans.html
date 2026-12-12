@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Sách đang mượn &amp; Giữ chỗ{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Sách đang mượn của {{ user.full_name }} ({{ user.user_code }})</h2>
+  <table>
+    <thead>
+      <tr><th>Mã vạch</th><th>Tên sách</th><th>Chi nhánh mượn</th><th>Ngày mượn</th><th>Hạn trả</th><th>Trạng thái</th><th>Gia hạn</th></tr>
+    </thead>
+    <tbody>
+      {% for ln in loans %}
+      <tr>
+        <td><code>{{ ln.copy.barcode }}</code></td>
+        <td>{{ ln.copy.book.title }}</td>
+        <td>{{ ln.borrow_branch_code }}</td>
+        <td>{{ format_date_vn(ln.borrow_date) }}</td>
+        <td>
+          <strong>{{ format_date_vn(ln.due_date) }}</strong>
+          {% if ln.status == 'ON_LOAN' and today > ln.due_date %}
+            <span class="badge badge-LOST">Quá hạn</span>
+          {% endif %}
+        </td>
+        <td><span class="badge badge-{{ ln.status }}">{{ ln.status }}</span></td>
+        <td>
+          {# Sinh viên KHÔNG có nút Gia hạn (Request #2) #}
+          {% if user.role == 'LECTURER' %}
+            {% if ln.id in renewable_ids %}
+              <form method="post" action="/loans/{{ ln.id }}/renew" style="display:inline;">
+                <button type="submit" class="btn btn-sm" onclick="return confirm('Xác nhận tiếp tục giảng dạy môn học để gia hạn thêm 1 học kỳ (4 tháng)?');">Gia hạn (+4 tháng)</button>
+              </form>
+            {% elif ln.status == 'ON_LOAN' %}
+              <span class="muted">Không đủ ĐK ({{ ln.renew_count }}/{{ max_renewals }})</span>
+            {% else %}
+              -
+            {% endif %}
+          {% else %}
+            <span class="muted">Không áp dụng cho SV</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="muted">Bạn chưa có khoản mượn nào.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>Danh sách đặt giữ chỗ của tôi</h3>
+  <table>
+    <thead>
+      <tr><th>Đầu sách</th><th>Chi nhánh nhận</th><th>Mã vạch (nếu có)</th><th>Trạng thái</th><th>Hạn nhận</th><th>Thao tác</th></tr>
+    </thead>
+    <tbody>
+      {% for r in reservations %}
+      <tr>
+        <td><a href="/books/{{ r.book_id }}">{{ r.book.title }}</a></td>
+        <td>{{ r.pickup_branch_code }}</td>
+        <td>{{ r.copy.barcode if r.copy else '-' }}</td>
+        <td><span class="badge badge-{{ r.status }}">{{ r.status }}</span></td>
+        <td>{{ format_datetime_vn(r.expires_at) }}</td>
+        <td>
+          {% if r.status in ['PENDING', 'PENDING_TRANSFER', 'READY_FOR_PICKUP'] %}
+            <form method="post" action="/reservations/{{ r.id }}/cancel" style="display:inline;">
+              <button type="submit" class="btn btn-sm btn-danger">Hủy</button>
+            </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="muted">Chưa có lệnh giữ chỗ nào.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+

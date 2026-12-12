@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Mượn liên thư viện (CR-1){% endblock %}
+{% block content %}
+{% if user.role in ['STUDENT', 'LECTURER'] %}
+<div class="card">
+  <h2>Gửi yêu cầu Mượn liên thư viện (ĐH ABC)</h2>
+  <form method="post" action="/ill/request" style="display:grid; gap:10px; max-width:560px;">
+    <label>Thư viện đối tác
+      <select name="partner_code" style="width:100%;">
+        {% for p in partners %}
+          <option value="{{ p.code }}">{{ p.name }} ({{ p.status }})</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Chi nhánh nhận sách
+      <select name="branch_code" style="width:100%;">
+        {% for b in branches %}
+          <option value="{{ b.code }}">{{ b.code }} - {{ b.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Tên sách yêu cầu <input type="text" name="book_title" required style="width:100%;" /></label>
+    <label>Tác giả <input type="text" name="book_author" required style="width:100%;" /></label>
+    <label>ISBN (nếu có) <input type="text" name="isbn" style="width:100%;" /></label>
+    <button type="submit" class="btn">Gửi yêu cầu</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <h3>Danh sách yêu cầu liên thư viện</h3>
+  <table>
+    <thead><tr><th>ID</th><th>Bạn đọc</th><th>Đối tác</th><th>Tên sách</th><th>Chi nhánh</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+    <tbody>
+      {% for r in ill_requests %}
+      <tr>
+        <td>#{{ r.id }}</td>
+        <td>{{ r.user.user_code }}</td>
+        <td>{{ r.partner.code }}</td>
+        <td>{{ r.book_title }}<br /><span class="muted">{{ r.book_author }}</span>{% if r.reject_reason %}<br /><span style="color:var(--danger);">Lý do từ chối: {{ r.reject_reason }}</span>{% endif %}</td>
+        <td>{{ r.branch_code }}</td>
+        <td><span class="badge">{{ r.status }}</span></td>
+        <td>
+          {% if user.role in ['LIBRARIAN', 'ADMIN'] %}
+            {% set next_map = {
+              'SUBMITTED': ['APPROVED', 'REJECTED'],
+              'APPROVED': ['IN_TRANSIT', 'REJECTED'],
+              'IN_TRANSIT': ['RECEIVED_AT_BRANCH'],
+              'RECEIVED_AT_BRANCH': ['LOANED'],
+              'LOANED': ['RETURNED'],
+              'RETURNED': ['SENT_BACK']
+            } %}
+            {% for ns in next_map.get(r.status, []) %}
+              <form method="post" action="/ill/{{ r.id }}/transition" style="display:inline-flex; gap:4px; margin-bottom:4px;">
+                <input type="hidden" name="new_status" value="{{ ns }}" />
+                {% if ns == 'REJECTED' %}
+                  <input type="text" name="reject_reason" placeholder="Lý do từ chối..." required style="width:130px;" />
+                {% endif %}
+                <button type="submit" class="btn btn-sm {% if ns == 'REJECTED' %}btn-danger{% endif %}">&rarr; {{ ns }}</button>
+              </form>
+            {% endfor %}
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="muted">Chưa có yêu cầu liên thư viện nào.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+

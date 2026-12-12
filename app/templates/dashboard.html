@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Dashboard Quản trị{% endblock %}
+{% block content %}
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+    <h2>Bảng điều khiển {% if summary.effective_branch %}- Chi nhánh {{ summary.effective_branch }}{% else %}- Toàn hệ thống{% endif %}</h2>
+    {% if user.role != 'LIBRARIAN' %}
+    <form method="get" action="/dashboard" style="display:flex; gap:8px;">
+      <select name="branch">
+        <option value="">Tất cả chi nhánh</option>
+        {% for b in branches %}
+          <option value="{{ b.code }}" {% if summary.effective_branch == b.code %}selected{% endif %}>{{ b.code }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-sm">Lọc</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>Giữ chỗ chờ xử lý</h3><p style="font-size:1.8rem; font-weight:700;">{{ summary.active_holds_count }}</p></div>
+  <div class="card"><h3>Sách trả hôm nay</h3><p style="font-size:1.8rem; font-weight:700;">{{ summary.returns_today_count }}</p></div>
+  <div class="card"><h3>Khoản mượn quá hạn</h3><p style="font-size:1.8rem; font-weight:700; color:var(--danger);">{{ summary.overdue_count }}</p></div>
+  <div class="card"><h3>Đang vận chuyển</h3><p style="font-size:1.8rem; font-weight:700;">{{ summary.in_transit_transfers }}</p></div>
+</div>
+
+<div class="card">
+  <h3>Kiểm kê tồn kho (Tổng = {{ summary.total_copies }} bản)</h3>
+  <table>
+    <thead><tr><th>Trạng thái</th><th>Số lượng</th></tr></thead>
+    <tbody>
+      <tr><td>Khả dụng (AVAILABLE)</td><td>{{ summary.inventory['AVAILABLE'] }}</td></tr>
+      <tr><td>Đang mượn (ON_LOAN)</td><td>{{ summary.inventory['ON_LOAN'] }}</td></tr>
+      <tr><td>Đã giữ chỗ (HELD)</td><td>{{ summary.inventory['HELD'] }}</td></tr>
+      <tr><td>Đang vận chuyển (IN_TRANSIT)</td><td>{{ summary.inventory['IN_TRANSIT'] }}</td></tr>
+      <tr><td>Thất lạc (LOST)</td><td>{{ summary.inventory['LOST'] }}</td></tr>
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+
