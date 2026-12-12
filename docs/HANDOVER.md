@@ -39,3 +39,4 @@ Tài liệu này hướng dẫn các thành viên **Dev, Tester, PM** tiếp nh�
 ### C. Dành cho PM (Nghiệm thu & UAT)
 1. Đối chiếu kết quả chạy test với bảng truy vết F1–F6, CR-1, CR-2 trong `docs/Bốn cuốn sách(2).docx`.
 2. Chuẩn bị kịch bản demo UAT cho Customer theo các tài khoản mẫu trong `README.md`.
+

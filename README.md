@@ -39,7 +39,17 @@ flowchart TB
 
 ---
 
-## 2. Sơ đồ Thực thể Kết hợp (ER Diagram)
+## 2. Thiết kế Tính năng & Cơ sở dữ liệu
+
+Chi tiết đầy đủ về đặc tả từng tính năng (`AU`, `F1`–`F6`, `CO`, `CR-1`, `CR-2`), sơ đồ tuần tự Checkout và chi tiết cột/chỉ mục/ràng buộc của **13 bảng CSDL** xem tại: [docs/DESIGN.md](docs/DESIGN.md).
+
+### Tóm tắt 13 bảng CSDL
+
+| Nhóm | Bảng | Vai trò |
+| :--- | :--- | :--- |
+| **Core** | `branches`, `partner_libraries`, `users`, `policies`, `holidays`, `audit_logs` | Chi nhánh, đối tác ĐH ABC, tài khoản trường, cấu hình chính sách động, ngày nghỉ/lễ theo chi nhánh, nhật ký kiểm toán bất biến |
+| **Catalog** | `books`, `copies` | Đầu sách dùng chung (có cột `*_norm` đánh chỉ mục tìm không dấu `< 1s`) và bản sách mã vạch duy nhất (`AVAILABLE`, `HELD`, `ON_LOAN`, `IN_TRANSIT`, `LOST`) |
+| **Circulation** | `loans`, `reservations`, `fines`, `transfer_requests`, `ill_requests` | Mượn/trả/gia hạn + ghi chú biên bản offline, hàng đợi giữ chỗ, phạt tiền/điểm trừ, điều chuyển A↔B, mượn liên thư viện (CR-1) |
 
 ```mermaid
 erDiagram
@@ -119,6 +129,7 @@ LibrarySystem/
 │   ├── Bốn cuốn sách.md
 │   ├── Prompt_Kit_Thu_vien.docx
 │   ├── yeucaucoban.md
+│   ├── DESIGN.md               # Thiết kế chi tiết tính năng & 13 bảng CSDL
 │   └── HANDOVER.md             # Hướng dẫn chi tiết cho tuần sau & người tiếp nhận
 ├── seed.py                     # Nạp dữ liệu mẫu 3 chi nhánh, ĐH ABC, 14 user, 8 đầu sách, 48 bản
 ├── requirements.txt

@@ -27,3 +27,4 @@ fi
 # Khởi động server FastAPI
 echo "[4/4] Đang khởi động server tại http://127.0.0.1:8000 ..."
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+

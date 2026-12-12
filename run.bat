@@ -40,3 +40,4 @@ REM Khoi dong server FastAPI
 echo [4/4] Dang khoi dong server tai http://127.0.0.1:8000 ...
 start "" http://127.0.0.1:8000
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+
