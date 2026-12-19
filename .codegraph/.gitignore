@@ -1,0 +1,4 @@
+# Track codegraph.db for shared CodeGraph index; ignore transient runtime files.
+*
+!.gitignore
+!codegraph.db
