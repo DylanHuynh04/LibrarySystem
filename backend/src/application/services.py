@@ -90,278 +90,47 @@ from backend.src.domain.rules.security import (
 from backend.src.domain.rules.state_machines import can_mark_lost, can_transition_ill
 from backend.src.domain.rules.text_norm import normalize_isbn, normalize_text
 
-# Shared port instances (composition root)
-auth_adapter = LocalAndOIDCAuthAdapter()
-rate_limiter = InMemoryRateLimiterAdapter()
-storage_adapter = LocalObjectStorageAdapter()
-partner_adapter = ABCPartnerAdapter()
-search_adapter = LocalHybridSearchAdapter()
-llm_adapter = PoLPReadOnlyAIAssistantAdapter()
-clock = default_clock
-
-_DUMMY_HASH = auth_adapter.hash_password("dummy-timing-guard-v2")
-
-DEFAULT_POLICIES: Dict[str, tuple[str, str, str]] = {
-    "student_loan_months": ("1", "Thời hạn mượn của Sinh viên (tháng)", "Student loan duration (months)"),
-    "student_max_books": ("4", "Số sách giấy tối đa Sinh viên mượn cùng lúc", "Student max concurrent print loans"),
-    "student_max_renewals": ("0", "Số lần gia hạn tối đa của Sinh viên", "Student max renewals"),
-    "student_fine_per_day": ("2000", "Tiền phạt trễ hạn của Sinh viên (VND/ngày/cuốn)", "Student overdue fine (VND/open day/copy)"),
-    "student_fine_cap": ("200000", "Mức trần tiền phạt của Sinh viên (VND/cuốn)", "Student fine cap (VND/copy)"),
-    "student_deduct_points": ("5", "Số điểm rèn luyện trừ khi SV trả trễ", "Student conduct points deducted when overdue"),
-    "lecturer_loan_months": ("4", "Thời hạn mượn của Giảng viên (tháng / 1 học kỳ)", "Lecturer loan duration (months / semester)"),
-    "lecturer_max_books": ("20", "Số sách giấy tối đa Giảng viên mượn cùng lúc", "Lecturer max concurrent print loans"),
-    "lecturer_max_renewals": ("1", "Số lần gia hạn tối đa của Giảng viên", "Lecturer max renewals"),
-    "lecturer_fine_per_day": ("0", "Tiền phạt trễ hạn của Giảng viên (VND/ngày)", "Lecturer overdue fine (VND/day)"),
-    "lecturer_fine_cap": ("0", "Mức trần tiền phạt của Giảng viên (VND)", "Lecturer fine cap (VND)"),
-    "lecturer_deduct_points": ("5", "Số điểm thi đua trừ khi GV trả trễ", "Lecturer merit points deducted when overdue"),
-    "hold_expiry_days": ("3", "Số ngày giữ sách khi sẵn sàng nhận", "Hold pickup expiry (days)"),
-    "lecturer_priority_enabled": ("false", "CR-2: Bật/tắt ưu tiên Giảng viên trong hàng đợi giữ chỗ", "CR-2: Enable lecturer priority in hold queue"),
-    "ebook_student_loan_days": ("7", "Lab 2: Thời hạn mượn e-book của SV (ngày, 24/7)", "Lab 2: Student e-book loan duration (days, 24/7)"),
-    "ebook_student_max_loans": ("3", "Lab 2: Số e-book SV mượn đồng thời", "Lab 2: Student max concurrent e-books"),
-    "ebook_student_max_renewals": ("1", "Lab 2: Số lần gia hạn e-book của SV", "Lab 2: Student max e-book renewals"),
-    "ebook_lecturer_loan_days": ("14", "Lab 2: Thời hạn mượn e-book của GV (ngày, 24/7)", "Lab 2: Lecturer e-book loan duration (days, 24/7)"),
-    "ebook_lecturer_max_loans": ("10", "Lab 2: Số e-book GV mượn đồng thời", "Lab 2: Lecturer max concurrent e-books"),
-    "ebook_lecturer_max_renewals": ("2", "Lab 2: Số lần gia hạn e-book của GV", "Lab 2: Lecturer max e-book renewals"),
-    "ebook_hold_hours": ("24", "Lab 2: Thời gian giữ license cho đầu hàng đợi e-book (giờ)", "Lab 2: E-book hold window (hours)"),
-}
+from backend.src.application.use_cases.assistant import ask_reading_assistant as _uc_ask_reading_assistant
+from backend.src.application.use_cases.auth import (
+    change_password as _uc_change_password,
+    get_dynamic_qr_card as _uc_get_dynamic_qr_card,
+    get_oidc_status as _uc_get_oidc_status,
+    login_user as _uc_login_user,
+    refresh_session as _uc_refresh_session,
+    revoke_refresh_token as _uc_revoke_refresh_token,
+    update_user_language as _uc_update_user_language,
+    verify_qr_card as _uc_verify_qr_card,
+)
+from backend.src.application.use_cases.common import (
+    DEFAULT_POLICIES,
+    auth_adapter,
+    branch_is_closed_fn as _branch_is_closed_fn,
+    clock,
+    get_policy_config,
+    llm_adapter,
+    log_audit,
+    partner_adapter,
+    rate_limiter,
+    search_adapter,
+    serialize_copy as _serialize_copy,
+    serialize_user as _serialize_user,
+    storage_adapter,
+)
 
 
-def log_audit(
-    db: Session,
-    actor_code: str,
-    action: str,
-    entity_type: str,
-    entity_id: Any,
-    before_state: Optional[Dict[str, Any]] = None,
-    after_state: Optional[Dict[str, Any]] = None,
-    note: Optional[str] = None,
-) -> None:
-    db.add(
-        AuditLogModel(
-            actor_code=actor_code,
-            action=action,
-            entity_type=entity_type,
-            entity_id=str(entity_id),
-            before_state=json.dumps(before_state, ensure_ascii=False) if before_state is not None else None,
-            after_state=json.dumps(after_state, ensure_ascii=False) if after_state is not None else None,
-            note=note,
-            created_at=clock.now(),
-        )
-    )
+# Shared helpers (log_audit, get_policy_config, _branch_is_closed_fn, _serialize_user, _serialize_copy)
+# are imported from backend.src.application.use_cases.common.
 
 
-def get_policy_config(db: Session) -> PolicyConfig:
-    rows = {p.key: p.value for p in db.query(PolicyModel).all()}
-
-    def _int(key: str) -> int:
-        return int(rows.get(key, DEFAULT_POLICIES[key][0]))
-
-    def _bool(key: str) -> bool:
-        return rows.get(key, DEFAULT_POLICIES[key][0]).strip().lower() in ("true", "1", "yes", "on")
-
-    return PolicyConfig(
-        student_loan_months=_int("student_loan_months"),
-        student_max_books=_int("student_max_books"),
-        student_max_renewals=_int("student_max_renewals"),
-        student_fine_per_day=_int("student_fine_per_day"),
-        student_fine_cap=_int("student_fine_cap"),
-        student_deduct_points=_int("student_deduct_points"),
-        lecturer_loan_months=_int("lecturer_loan_months"),
-        lecturer_max_books=_int("lecturer_max_books"),
-        lecturer_max_renewals=_int("lecturer_max_renewals"),
-        lecturer_fine_per_day=_int("lecturer_fine_per_day"),
-        lecturer_fine_cap=_int("lecturer_fine_cap"),
-        lecturer_deduct_points=_int("lecturer_deduct_points"),
-        hold_expiry_days=_int("hold_expiry_days"),
-        lecturer_priority_enabled=_bool("lecturer_priority_enabled"),
-        ebook_student_loan_days=_int("ebook_student_loan_days"),
-        ebook_student_max_loans=_int("ebook_student_max_loans"),
-        ebook_student_max_renewals=_int("ebook_student_max_renewals"),
-        ebook_lecturer_loan_days=_int("ebook_lecturer_loan_days"),
-        ebook_lecturer_max_loans=_int("ebook_lecturer_max_loans"),
-        ebook_lecturer_max_renewals=_int("ebook_lecturer_max_renewals"),
-        ebook_hold_hours=_int("ebook_hold_hours"),
-    )
-
-
-def _branch_is_closed_fn(db: Session, branch_code: str):
-    holidays = {
-        r[0]
-        for r in db.query(HolidayModel.holiday_date).filter(HolidayModel.branch_code == branch_code).all()
-    }
-    branch = db.query(BranchModel).filter(BranchModel.code == branch_code).first()
-    closed_weekday = branch.closed_weekday if branch else None
-
-    def _is_closed(d: date) -> bool:
-        if d in holidays:
-            return True
-        if closed_weekday is not None and d.weekday() == closed_weekday:
-            return True
-        return False
-
-    return _is_closed
-
-
-def _serialize_user(user: UserModel) -> Dict[str, Any]:
-    return {
-        "id": user.id,
-        "user_code": user.user_code,
-        "full_name": user.full_name,
-        "email": user.email,
-        "phone": user.phone,
-        "role": user.role,
-        "branch_code": user.branch_code,
-        "preferred_language": user.preferred_language,
-        "is_active": user.is_active,
-    }
-
-
-def _serialize_copy(c: CopyModel) -> Dict[str, Any]:
-    return {
-        "id": c.id,
-        "barcode": c.barcode,
-        "book_id": c.book_id,
-        "branch_code": c.branch_code,
-        "status": c.status,
-        "shelf_location": c.shelf_location,
-        "book_title": c.book.title if c.book else None,
-        "book_author": c.book.author if c.book else None,
-        "isbn": c.book.isbn if c.book else None,
-    }
-
-
-# ===================== AUTH USE CASES =====================
-def login_user(db: Session, user_code: str, password: str, client_ip: str = "unknown") -> Dict[str, Any]:
-    code = (user_code or "").strip().upper()
-    if not code or not password:
-        raise DomainError("AUTH_MISSING_CREDENTIALS", "Vui lòng nhập đầy đủ mã đăng nhập và mật khẩu.", 400, "Please enter both user code and password.")
-
-    lock_key = f"{code}:{client_ip}"
-    if rate_limiter.is_locked(lock_key, LOGIN_MAX_ATTEMPTS, LOGIN_LOCKOUT_SECONDS):
-        mins = max(1, LOGIN_LOCKOUT_SECONDS // 60)
-        raise DomainError(
-            "AUTH_LOCKED_OUT",
-            f"Tài khoản tạm thời bị khóa {mins} phút do nhập sai nhiều lần.",
-            429,
-            f"Account temporarily locked for {mins} minutes due to repeated failed attempts.",
-        )
-
-    user = db.query(UserModel).filter(UserModel.user_code == code).first()
-    stored_hash = user.password_hash if user else _DUMMY_HASH
-    ok = auth_adapter.verify_password(password, stored_hash)
-
-    if not user or not user.is_active or not ok:
-        rate_limiter.record_failure(lock_key, LOGIN_LOCKOUT_SECONDS)
-        log_audit(db, code, "LOGIN_FAILED", "User", code, note=f"IP: {client_ip}")
-        db.commit()
-        raise DomainError("AUTH_INVALID_CREDENTIALS", "Mã đăng nhập hoặc mật khẩu không đúng.", 401, "Invalid user code or password.")
-
-    rate_limiter.clear(lock_key)
-    access_token = auth_adapter.create_access_token(user.user_code, user.role, user.branch_code)
-    raw_refresh, token_hash, ttl = auth_adapter.create_refresh_token(user.user_code)
-    jti = raw_refresh.split(".", 1)[0]
-    db.add(
-        RefreshTokenModel(
-            jti=jti,
-            user_code=user.user_code,
-            token_hash=token_hash,
-            expires_at=clock.now() + timedelta(seconds=ttl),
-            revoked=False,
-        )
-    )
-    log_audit(db, user.user_code, "LOGIN_SUCCESS", "User", user.user_code, note=f"IP: {client_ip}")
-    db.commit()
-    return {
-        "access_token": access_token,
-        "refresh_token": raw_refresh,
-        "token_type": "bearer",
-        "user": _serialize_user(user),
-    }
-
-
-def refresh_session(db: Session, raw_refresh: str) -> Dict[str, Any]:
-    if not raw_refresh or "." not in raw_refresh:
-        raise DomainError("AUTH_INVALID_REFRESH", "Phiên làm mới không hợp lệ.", 401, "Invalid refresh token.")
-    jti = raw_refresh.split(".", 1)[0]
-    row = db.query(RefreshTokenModel).filter(RefreshTokenModel.jti == jti).first()
-    if not row or row.revoked or row.expires_at < clock.now():
-        raise DomainError("AUTH_REFRESH_EXPIRED", "Phiên đăng nhập đã hết hạn.", 401, "Refresh session expired.")
-    if row.token_hash != auth_adapter.hash_refresh_token(raw_refresh):
-        raise DomainError("AUTH_INVALID_REFRESH", "Phiên làm mới không hợp lệ.", 401, "Invalid refresh token.")
-
-    user = db.query(UserModel).filter(UserModel.user_code == row.user_code, UserModel.is_active == True).first()
-    if not user:
-        raise DomainError("AUTH_USER_INACTIVE", "Tài khoản không khả dụng.", 401, "User account is inactive.")
-
-    # Refresh token rotation
-    row.revoked = True
-    new_raw, new_hash, ttl = auth_adapter.create_refresh_token(user.user_code)
-    new_jti = new_raw.split(".", 1)[0]
-    db.add(
-        RefreshTokenModel(
-            jti=new_jti,
-            user_code=user.user_code,
-            token_hash=new_hash,
-            expires_at=clock.now() + timedelta(seconds=ttl),
-            revoked=False,
-        )
-    )
-    access_token = auth_adapter.create_access_token(user.user_code, user.role, user.branch_code)
-    db.commit()
-    return {
-        "access_token": access_token,
-        "refresh_token": new_raw,
-        "user": _serialize_user(user),
-    }
-
-
-def revoke_refresh_token(db: Session, raw_refresh: Optional[str], actor_code: Optional[str] = None) -> None:
-    if raw_refresh and "." in raw_refresh:
-        jti = raw_refresh.split(".", 1)[0]
-        row = db.query(RefreshTokenModel).filter(RefreshTokenModel.jti == jti).first()
-        if row:
-            row.revoked = True
-    if actor_code:
-        log_audit(db, actor_code, "LOGOUT", "User", actor_code)
-    db.commit()
-
-
-def change_password(db: Session, user: UserModel, old_password: str, new_password: str) -> None:
-    if not auth_adapter.verify_password(old_password or "", user.password_hash):
-        raise DomainError("AUTH_OLD_PASSWORD_WRONG", "Mật khẩu hiện tại không đúng.", 400, "Current password is incorrect.")
-    if not new_password or len(new_password) < 6:
-        raise DomainError("AUTH_PASSWORD_TOO_SHORT", "Mật khẩu mới phải có ít nhất 6 ký tự.", 400, "New password must be at least 6 characters.")
-    if new_password == old_password:
-        raise DomainError("AUTH_PASSWORD_SAME", "Mật khẩu mới phải khác mật khẩu hiện tại.", 400, "New password must differ from current password.")
-    user.password_hash = auth_adapter.hash_password(new_password)
-    log_audit(db, user.user_code, "CHANGE_PASSWORD", "User", user.user_code)
-    db.commit()
-
-
-def get_dynamic_qr_card(user: UserModel) -> Dict[str, Any]:
-    return generate_dynamic_qr_token(user.user_code, SECRET_KEY, window_seconds=60)
-
-
-def verify_qr_card(token: str) -> Dict[str, Any]:
-    user_code = verify_dynamic_qr_token(token, SECRET_KEY, window_seconds=60)
-    if not user_code:
-        raise DomainError("QR_TOKEN_EXPIRED", "Mã QR thẻ bạn đọc đã hết hạn hoặc không hợp lệ.", 400, "Dynamic reader QR token is expired or invalid.")
-    return {"valid": True, "user_code": user_code}
-
-
-def get_oidc_status() -> Dict[str, Any]:
-    return auth_adapter.build_oidc_authorize_url(
-        state=secrets.token_urlsafe(16),
-        nonce=secrets.token_urlsafe(16),
-        code_challenge=secrets.token_urlsafe(32),
-    )
-
-
-def update_user_language(db: Session, user: UserModel, lang: str) -> Dict[str, Any]:
-    clean = "en" if lang.lower().startswith("en") else "vi"
-    user.preferred_language = clean
-    db.commit()
-    return _serialize_user(user)
+# ===================== AUTH USE CASES (delegated to use_cases/auth.py) =====================
+login_user = _uc_login_user
+refresh_session = _uc_refresh_session
+revoke_refresh_token = _uc_revoke_refresh_token
+change_password = _uc_change_password
+get_dynamic_qr_card = _uc_get_dynamic_qr_card
+verify_qr_card = _uc_verify_qr_card
+get_oidc_status = _uc_get_oidc_status
+update_user_language = _uc_update_user_language
 
 
 # ===================== CATALOG & HYBRID SEARCH =====================
@@ -2096,50 +1865,8 @@ def get_fine_report(db: Session, actor: UserModel, branch_filter: Optional[str] 
     }
 
 
-# ===================== AI READING ASSISTANT (PoLP READ-ONLY) =====================
-def ask_reading_assistant(db: Session, user: UserModel, question: str, lang: str = "vi") -> Dict[str, Any]:
-    quota_key = f"ai_quota:{user.user_code}"
-    if not rate_limiter.allow_quota(quota_key, AI_DAILY_QUOTA_PER_USER, 86400):
-        raise DomainError(
-            "AI_QUOTA_EXCEEDED",
-            "Bạn đã đạt giới hạn câu hỏi AI trong ngày. Vui lòng thử lại vào ngày mai.",
-            429,
-            "Daily AI assistant question quota reached. Please try again tomorrow.",
-        )
-
-    # STRICT PoLP: fetch context ONLY through the isolated read-only DB connection
-    # (`ai_readonly_role` in PostgreSQL; `PRAGMA query_only=ON` + SQLite authorizer in dev/test).
-    # Private tables (users, loans, fines, reservations, audit_logs, refresh_tokens) are hard-denied.
-    public_context = ai_readonly_repo.fetch_public_context()
-
-    reply = llm_adapter.answer(question=question, lang=lang, user_role=user.role, public_context=public_context)
-    # Log only anonymized metadata (no sensitive prompt text)
-    log_audit(
-        db,
-        actor_code=user.user_code,
-        action="AI_ASSISTANT_QUERY",
-        entity_type="AIAssistant",
-        entity_id="polp-readonly",
-        after_state={
-            "user_role": user.role,
-            "refused": reply.refused,
-            "latency_ms": reply.latency_ms,
-            "tokens_estimated": reply.tokens_estimated,
-            "sources": [c.source_id for c in reply.citations],
-        },
-    )
-    db.commit()
-    return {
-        "answer": reply.answer,
-        "citations": [{"source_id": c.source_id, "title": c.title, "snippet": c.snippet} for c in reply.citations],
-        "suggested_actions": [{"label_vi": a.label_vi, "label_en": a.label_en, "path": a.path} for a in reply.suggested_actions],
-        "refused": reply.refused,
-        "model_used": reply.model_used,
-        "latency_ms": reply.latency_ms,
-        "tokens_estimated": reply.tokens_estimated,
-        "polp_scope": ["v_public_books_catalog", "v_public_branches", "v_public_policies", "public_knowledge_chunks"],
-        "denied_tables": ["users", "loans", "fines", "reservations", "audit_logs", "refresh_tokens"],
-    }
+# ===================== AI READING ASSISTANT (delegated to use_cases/assistant.py — PoLP) =====================
+ask_reading_assistant = _uc_ask_reading_assistant
 
 
 # ===================== ADMIN =====================

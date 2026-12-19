@@ -1,0 +1,37 @@
+[project]
+name = "library-system-v2-backend"
+version = "2.0.0"
+requires-python = ">=3.11"
+
+[tool.importlinter]
+root_packages = ["backend.src"]
+
+[[tool.importlinter.contracts]]
+name = "Domain core must remain pure Python"
+type = "forbidden"
+source_modules = ["backend.src.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "starlette",
+    "uvicorn",
+    "backend.src.adapters",
+    "backend.src.application",
+    "backend.src.bootstrap",
+]
+
+[[tool.importlinter.contracts]]
+name = "Ports must not depend on adapters or frameworks"
+type = "forbidden"
+source_modules = ["backend.src.ports"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "starlette",
+    "backend.src.adapters",
+    "backend.src.bootstrap",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
