@@ -164,22 +164,53 @@ stateDiagram-v2
 - **Business Logic (`app/services/`)**: 11 service độc lập UI (`auth_service.py`, `catalog_service.py`, `borrow_service.py`, `reservation_service.py`, `fine_calculator.py`, `calendar_service.py`, `transfer_service.py`, `ill_service.py`, `dashboard_service.py`, `policy_service.py`, `audit_service.py`).
 - **Presentation (`app/routers/` & `app/templates/`)**: 5 routers + 16 templates Jinja2 tiếng Việt.
 
-### 6.2 Verification & Testing (`tester/`)
-- Bộ kiểm thử tự động gồm **22 test cases** trong `tester/` (`test_system.py`, `test_user_flows.py`, `test_release.py`) kiểm tra end-to-end đăng nhập, tìm kiếm, checkout/return, giữ chỗ FIFO/CR-2, trả khác chi nhánh, biên bản offline, tính phạt biên 100 ngày, và phân quyền chi nhánh.
-- Chi tiết đánh giá kết quả chạy kiểm thử & các điểm bảo trì xem tại [docs/EVOLUTION_AND_MAINTENANCE_EVALUATION.md](docs/EVOLUTION_AND_MAINTENANCE_EVALUATION.md).
+### 6.2 Chương 4 — System Verification and Testing (Kiểm thử & Xác minh hệ thống)
 
-### 6.3 Maintenance & Evolution (Lab Stage 05)
-- Tài liệu chiến lược tiến hóa và bảo trì (Corrective, Adaptive, Perfective, Preventive) được lưu tại [docs/EVOLUTION_AND_MAINTENANCE.md](docs/EVOLUTION_AND_MAINTENANCE.md).
+#### 4.1 Chiến lược kiểm thử (Testing Strategy)
+Hệ thống áp dụng mô hình kiểm thử đa tầng (Hybrid: Waterfall cho nghiệp vụ chính sách chặt + Agile cho giao diện người dùng) với bộ kiểm thử tự động `pytest` trong thư mục `tester/`:
+- **Unit & Release Testing (`tester/test_release.py`)**: Kiểm thử độc lập `FineCalculator.calculate(...)`, biên ngày trễ (`0`, `1`, `100`, `101` ngày), ngày nghỉ/lễ chi nhánh, giả lập thời gian qua `app/clock.py` (`set_mock_now`), chính sách động `PolicyService`.
+- **User Flow & Integration Testing (`tester/test_user_flows.py`)**: Kiểm thử luồng bạn đọc & thủ thư: đặt giữ chỗ (chỉ khi `AVAILABLE`, chặn khi `ON_LOAN`), hàng đợi FIFO, công tắc ưu tiên Giảng viên (`CR-2`), hết hạn giữ 3 ngày, gia hạn Giảng viên (1 lần +4 tháng, chặn khi có người chờ), trả khác chi nhánh (`IN_TRANSIT` / giữ lại khi có người chờ), nhập bù biên bản mất mạng.
+- **System & Security Testing (`tester/test_system.py`)**: Kiểm thử end-to-end đăng nhập/đăng xuất, phân quyền chi nhánh ở tầng API (Thủ thư `TT03` bị chặn thao tác bản sách `CN10`), tìm kiếm tiếng Việt không dấu & ISBN không gạch ngang, và `AuditLog`.
+
+#### 4.2 Kết quả kiểm thử & Đánh giá thực tế (`docs/EVOLUTION_AND_MAINTENANCE_EVALUATION.md`)
+- Tổng số test cases tự động: **22 test cases** trong `tester/` (`conftest.py` dùng SQLite cô lập + `seed_database()`).
+- **Phát hiện sau đợt nâng cấp bảo mật Production-Ready**:
+  1. `GET /logout` đã chuyển sang `POST /logout` (chống CSRF) và `GET /books` đã bắt buộc đăng nhập (`401`) → Cần đồng bộ lại 2 test trong `tester/test_system.py`.
+  2. Các router dùng `urllib.parse.quote_plus` mã hóa flash message (dấu `+` cho khoảng trắng), cần dùng `unquote_plus` trong test thay vì `unquote`.
+  3. Phát hiện 5 điểm cần vá ở tầng nghiệp vụ (`COR-1`..`COR-5`: `closed_weekday` theo chi nhánh trả, `keep_at_return_branch` kiểm tra hàng đợi, `mark_copy_lost` chỉ cho từ `AVAILABLE`, lọc `unpaid_fines` theo chi nhánh thủ thư, kiểm tra `Branch` tồn tại trong `ILLService.create_request`).
 
 ---
 
-## 7. Discussion and Reflection (Thảo luận & Bài học kinh nghiệm)
+### 6.3 Chương 5 — System Maintenance and Evolution (Bảo trì & Tiến hóa hệ thống)
 
-- **Thách thức chính:**
-  - Thay đổi yêu cầu giữa chừng từ Request #1 sang Request #2 (chỉ cho giữ chỗ khi sách `AVAILABLE`, phân biệt điểm rèn luyện SV vs điểm thi đua GV, bổ sung ngày nghỉ lễ theo từng chi nhánh).
-  - Đồng bộ hợp đồng giữa mã nguồn (sau khi siết bảo mật `POST /logout` và bắt buộc đăng nhập `/books`) với bộ test tự động.
-- **Phân công & Phối hợp nhóm:**
-  - Nhóm 4 thành viên luân phiên vai trò mỗi tuần (PM, Customer, Dev, Tester) theo mô hình Hybrid (Waterfall cho nghiệp vụ chặt + Agile cho UI/Dashboard), có review cổng pha và `AuditLog` / `CodeGraph` để kiểm chứng kiến trúc.
-- **Bài học rút ra:**
-  - Tách biệt 3 tầng nghiêm ngặt và không hard-code chính sách giúp thay đổi quy tắc mà không phá vỡ luồng lõi.
-  - Sử dụng `app/clock.py` giả lập thời gian và `CodeGraph` phân tích phụ thuộc giúp kiểm thử và bảo trì nhanh hơn đáng kể.
+Đánh giá theo 4 trụ cột của **Lab Stage 05** ([docs/EVOLUTION_AND_MAINTENANCE.md](EVOLUTION_AND_MAINTENANCE.md) & [docs/EVOLUTION_AND_MAINTENANCE_EVALUATION.md](EVOLUTION_AND_MAINTENANCE_EVALUATION.md)):
+
+| Loại bảo trì | Điểm mạnh hiện tại | Kế hoạch hành động (P0 → P2) |
+| :--- | :--- | :--- |
+| **Corrective** | Đã có `AuditLog`, `BusinessError`, xác thực ngày trả offline. | **P0:** Đồng bộ `tester/` (`unquote_plus`, `POST /logout`, auth `/books`) đạt 22/22 PASSED; vá `COR-1`..`COR-5`. |
+| **Adaptive** | Hỗ trợ `DATABASE_URL` (SQLite → PostgreSQL), `APP_ENV`, `GET /health`. | **P1:** Thêm `Alembic` migration, driver `psycopg[binary]`, `Dockerfile` + `docker-compose.yml`, chuyển rate-limiter sang Redis khi chạy đa worker. |
+| **Perfective** | Tìm kiếm không dấu `< 1s` (`*_norm`), Dashboard 5 trạng thái, `addBook`, `/change-password`. | **P2:** Tự động hóa `expire_holds` bằng background worker, phân trang `/books` & `/audit-logs`, kiểm thử tải `seed_large.py` (50k sách / 200k bản). |
+| **Preventive** | Tách 3 tầng nghiêm ngặt (`0` circular imports theo CodeGraph), `POST /logout`, `_safe_next_url`, security headers. | **P1:** Chuyển magic string sang `StrEnum`, thêm GitHub Actions CI (`pytest` + `ruff`), tối ưu fixture test không hash lại PBKDF2 100k vòng mỗi test. |
+
+---
+
+## 7. Chương 6 — Discussion and Reflection (Thảo luận & Bài học kinh nghiệm)
+
+### 7.1 Thách thức & Cách giải quyết
+1. **Thay đổi yêu cầu giữa kỳ (Request #1 → Request #2 → CR-1 & CR-2)**:
+   - *Thách thức:* Chính sách thay đổi hoàn toàn (chỉ giữ chỗ khi `AVAILABLE`, tách điểm rèn luyện SV vs điểm thi đua GV, thêm lịch nghỉ từng chi nhánh, thêm ILL và ưu tiên GV).
+   - *Giải pháp:* Đưa toàn bộ tham số vào bảng `policies` và `holidays`, giúp đổi chính sách không cần sửa code lõi.
+2. **Đảm bảo kiến trúc 3 tầng & An toàn đồng thời**:
+   - *Thách thức:* Tránh router gọi thẳng CSDL và tránh 2 thủ thư cùng checkout 1 cuốn sách.
+   - *Giải pháp:* Kiểm chứng bằng **CodeGraph** (`0` circular imports, `app/routers/` chỉ gọi `app/services/`) và dùng `idempotency_key` + cập nhật nguyên tử `WHERE status = expected`.
+
+### 7.2 Phân công & Luân phiên vai trò nhóm (4 thành viên)
+- **Lê Nguyễn Mai Anh (`2251010003`)**: PM (Tuần 1) → Dev (Tuần 2) → Dev Lead (Tuần 3): Thiết kế kiến trúc 3 tầng, sơ đồ thiết kế, cài đặt `services/` & `models/`.
+- **Huỳnh Lê Thanh Hải (`2251012054`)**: Customer (Tuần 1) → Tester (Tuần 2) → QA & Repo Lead (Tuần 3): Đặc tả yêu cầu, viết bộ test `pytest` (`tester/`), quản lý GitHub repo.
+- **Sihabouth Baimone (`245101N001`)**: Tester (Tuần 1) → Customer (Tuần 2) → UAT & Docs (Tuần 3): Kiểm thử luồng người dùng, nghiệm thu UAT, tổng hợp tài liệu báo cáo.
+- **Phengsouvanh Thindo (`245101N004`)**: Dev (Tuần 1) → PM (Tuần 2) → PM & Integration (Tuần 3): Điều phối tiến độ, review cổng pha, đánh giá Lab Stage 05 & tích hợp.
+
+### 7.3 Bài học kinh nghiệm (Key Learnings)
+- Thiết kế CSDL chuẩn hóa và tách biệt tầng nghiệp vụ ngay từ đầu giúp việc nâng cấp bảo mật (Production-Ready Auth) và bảo trì diễn ra nhanh chóng, ít rủi ro.
+- Kết hợp công cụ phân tích tĩnh (**CodeGraph**) và đồng hồ giả lập (**Mock Clock**) là chìa khóa để kiểm soát chất lượng phần mềm trong môn Kỹ thuật Phần mềm.
+
