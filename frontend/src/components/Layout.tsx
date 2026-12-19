@@ -9,12 +9,12 @@ import {
   Building2,
   HelpCircle,
   KeyRound,
+  Library,
   LogOut,
   Moon,
   QrCode,
   Repeat,
   Shield,
-  Sparkles,
   Sun,
   Tablet,
   X,
@@ -81,7 +81,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         method: 'POST',
         body: JSON.stringify({ old_password: oldPw, new_password: newPw }),
       });
-      setPwMsg({ type: 'ok', text: isEn ? 'Password updated successfully.' : 'Đổi mật khẩu thành công.' });
+      setPwMsg({ type: 'ok', text: isEn ? 'Password updated.' : 'Đã cập nhật mật khẩu.' });
       setOldPw('');
       setNewPw('');
     } catch (err: any) {
@@ -94,8 +94,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       <header className="app-header">
         <div className="header-inner">
           <Link to={user ? '/catalog' : '/login'} className="brand-link">
-            <span className="brand-emblem">
-              <BookOpen size={18} />
+            <span className="brand-mark" aria-hidden="true">
+              <Library size={16} />
             </span>
             <span>
               <div className="brand-title">{t('brand')}</div>
@@ -106,44 +106,44 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           {user && (
             <nav className="nav-links" aria-label="Primary navigation">
               <NavLink to="/catalog" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                <BookOpen size={15} /> {t('nav.catalog')}
+                <BookOpen size={14} /> {t('nav.catalog')}
               </NavLink>
               <NavLink to="/ebooks" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                <Tablet size={15} /> {t('nav.ebooks')}
+                <Tablet size={14} /> {t('nav.ebooks')}
               </NavLink>
               {['STUDENT', 'LECTURER'].includes(user.role) && (
                 <NavLink to="/my-loans" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                  <BookMarked size={15} /> {t('nav.myLoans')}
+                  <BookMarked size={14} /> {t('nav.myLoans')}
                 </NavLink>
               )}
               <NavLink to="/scanner" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                <QrCode size={15} /> {t('nav.scanner')}
+                <QrCode size={14} /> {t('nav.scanner')}
               </NavLink>
               <NavLink to="/ill" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                <Repeat size={15} /> {t('nav.ill')}
+                <Repeat size={14} /> {t('nav.ill')}
               </NavLink>
               {user.role === 'LIBRARIAN' && (
                 <NavLink to="/desk" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                  <BookMarked size={15} /> {t('nav.desk')}
+                  <BookMarked size={14} /> {t('nav.desk')}
                 </NavLink>
               )}
               {isStaff && (
                 <>
                   <NavLink to="/inventory" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                    <Building2 size={15} /> {t('nav.inventory')}
+                    <Building2 size={14} /> {t('nav.inventory')}
                   </NavLink>
                   <NavLink to="/analytics" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                    <BarChart3 size={15} /> {t('nav.analytics')}
+                    <BarChart3 size={14} /> {t('nav.analytics')}
                   </NavLink>
                 </>
               )}
               {user.role === 'ADMIN' && (
                 <NavLink to="/admin" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                  <Shield size={15} /> {t('nav.admin')}
+                  <Shield size={14} /> {t('nav.admin')}
                 </NavLink>
               )}
               <NavLink to="/help" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                <HelpCircle size={15} /> {t('nav.help')}
+                <HelpCircle size={14} /> {t('nav.help')}
               </NavLink>
             </nav>
           )}
@@ -151,36 +151,34 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           <div className="header-actions">
             <LanguageToggle />
             <button
-              className="btn btn-icon"
+              className="btn btn-icon btn-quiet"
               onClick={toggleTheme}
               title={theme === 'dark' ? t('common.lightMode') : t('common.darkMode')}
               aria-label="Toggle theme"
             >
-              {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
             </button>
             {user && (
               <>
                 <button className="btn btn-sm btn-brass" onClick={() => setAiOpen(true)}>
-                  <Sparkles size={14} /> <span>{t('nav.assistant')}</span>
+                  <BookOpen size={13} /> <span>{t('nav.assistant')}</span>
                 </button>
-                <Link to="/notifications" className="btn btn-icon bell-wrap" aria-label="Notifications">
-                  <Bell size={16} />
+                <Link to="/notifications" className="btn btn-icon btn-quiet bell-wrap" aria-label="Notifications">
+                  <Bell size={15} />
                   {unreadCount > 0 && <span className="bell-badge">{unreadCount}</span>}
                 </Link>
                 <button
-                  className="badge badge-neutral"
-                  style={{ border: '1px solid var(--border-strong)', cursor: 'pointer' }}
+                  className="btn btn-sm mono"
                   onClick={() => {
                     setPwMsg(null);
                     setPwOpen(true);
                   }}
                   title={`${user.full_name} (${user.role}) — ${isEn ? 'Change password' : 'Đổi mật khẩu'}`}
                 >
-                  <KeyRound size={11} />
                   {user.user_code}
                   {user.branch_code ? ` · ${user.branch_code}` : ''}
                 </button>
-                <button className="btn btn-icon" onClick={handleLogout} title={t('nav.logout')} aria-label={t('nav.logout')}>
+                <button className="btn btn-icon btn-quiet" onClick={handleLogout} title={t('nav.logout')} aria-label={t('nav.logout')}>
                   <LogOut size={15} />
                 </button>
               </>
@@ -193,17 +191,11 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         {children}
       </main>
 
-      <footer
-        style={{
-          borderTop: '1px solid var(--border-hairline)',
-          background: 'var(--bg-surface)',
-          padding: '16px 20px',
-          fontSize: '0.78rem',
-          color: 'var(--ink-muted)',
-          textAlign: 'center',
-        }}
-      >
-        LibrarySystem v2.0 — Nhóm Bốn Cuốn Sách · Hexagonal Architecture (FastAPI + React) · National Library Design (impeccable) · PoLP AI Assistant
+      <footer className="app-footer">
+        <div className="footer-inner">
+          <span>LibrarySystem v2.0 — Nhóm Bốn Cuốn Sách · CN10 · CN03 · CNNB · ĐH ABC</span>
+          <span className="mono">Hexagonal Ports &amp; Adapters · PoLP Read-Only AI</span>
+        </div>
       </footer>
 
       {user && <AIAssistantDrawer open={aiOpen} onClose={() => setAiOpen(false)} />}
@@ -211,11 +203,11 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       {pwOpen && (
         <div className="overlay-center" onClick={() => setPwOpen(false)}>
           <div className="modal-panel" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
-            <div className="flex justify-between items-center mb-3">
+            <div className="flex justify-between items-center mb-4">
               <h3 className="flex items-center gap-2">
-                <KeyRound size={17} /> {isEn ? 'Change Password' : 'Đổi mật khẩu'}
+                <KeyRound size={16} /> {isEn ? 'Change Password' : 'Đổi mật khẩu'}
               </h3>
-              <button className="btn btn-icon" onClick={() => setPwOpen(false)} aria-label={t('common.close')}>
+              <button className="btn btn-icon btn-quiet" onClick={() => setPwOpen(false)} aria-label={t('common.close')}>
                 <X size={15} />
               </button>
             </div>

@@ -28,10 +28,12 @@ export const MyLoansPage: React.FC = () => {
     const timer = setInterval(() => {
       setCountdown((prev) => {
         if (prev <= 1) {
-          apiRequest('/api/v1/auth/qr-card').then((qr) => {
-            setData((d: any) => (d ? { ...d, qr_card: qr } : d));
-            setCountdown(qr.expires_in_seconds);
-          }).catch(() => {});
+          apiRequest('/api/v1/auth/qr-card')
+            .then((qr) => {
+              setData((d: any) => (d ? { ...d, qr_card: qr } : d));
+              setCountdown(qr.expires_in_seconds);
+            })
+            .catch(() => {});
           return 60;
         }
         return prev - 1;
@@ -53,9 +55,13 @@ export const MyLoansPage: React.FC = () => {
 
   if (!data) return <div className="text-muted">{t('common.loading')}</div>;
 
+  const activeLoans = data.loans.filter((l: any) => l.status === 'ON_LOAN').length;
+  const activeHolds = data.reservations.filter((r: any) => ['PENDING', 'PENDING_TRANSFER', 'READY_FOR_PICKUP'].includes(r.status)).length;
+  const unpaidTotal = data.fines.filter((f: any) => !f.paid).reduce((s: number, f: any) => s + f.amount_vnd, 0);
+
   return (
     <div>
-      <div className="page-header">
+      <div className="page-header" style={{ marginBottom: 0, borderBottom: 'none', paddingBottom: 16 }}>
         <div>
           <div className="page-eyebrow">{t('myLoans.eyebrow')}</div>
           <h1>{t('myLoans.title')}</h1>
@@ -66,45 +72,45 @@ export const MyLoansPage: React.FC = () => {
       {flash && (
         <div className={`alert ${flash.type === 'ok' ? 'alert-ok' : 'alert-err'} mb-4`}>
           <span>{flash.text}</span>
-          <button className="btn btn-sm" onClick={() => setFlash(null)}><X size={13} /></button>
+          <button className="btn btn-sm btn-quiet" onClick={() => setFlash(null)}><X size={13} /></button>
         </div>
       )}
 
-      <div className="grid-3 mb-4">
-        <div className="panel" style={{ borderTop: '3px solid var(--accent-brass)' }}>
-          <div className="flex justify-between items-center mb-2">
-            <h3 className="flex items-center gap-2"><QrCode size={17} /> {t('myLoans.qrTitle')}</h3>
-            <span className="badge badge-brass mono">{t('myLoans.qrRefresh')} {countdown}s</span>
-          </div>
-          <div className="panel-subtle" style={{ textAlign: 'center', padding: 16 }}>
-            <div className="mono font-bold" style={{ fontSize: '0.82rem', wordBreak: 'break-all', color: 'var(--brand-oxford)' }}>
-              {data.qr_card?.token}
-            </div>
-            <div className="text-xs text-muted mt-2">
-              {user?.user_code} · {user?.full_name} ({user?.role})
-            </div>
-          </div>
-        </div>
-
-        <div className="kpi-card">
+      {/* Ruled KPI Strip + Dynamic QR Token */}
+      <div className="kpi-strip mb-6">
+        <div className="kpi-cell">
           <div className="kpi-label">{t('myLoans.activeLoans')}</div>
-          <div className="kpi-value">{data.loans.filter((l: any) => l.status === 'ON_LOAN').length}</div>
-          <div className="text-xs text-muted mt-2">Total history: {data.loans.length}</div>
+          <div className="kpi-value">{activeLoans}</div>
+          <div className="kpi-sub">Total history: {data.loans.length}</div>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-label">{t('myLoans.reservations')} / {t('myLoans.fines')}</div>
-          <div className="kpi-value">
-            {data.reservations.filter((r: any) => ['PENDING', 'PENDING_TRANSFER', 'READY_FOR_PICKUP'].includes(r.status)).length}
-            <span className="text-muted" style={{ fontSize: '1rem', fontWeight: 400 }}> / {data.fines.length}</span>
+        <div className="kpi-cell">
+          <div className="kpi-label">{t('myLoans.reservations')}</div>
+          <div className="kpi-value">{activeHolds}</div>
+          <div className="kpi-sub">Active queue entries</div>
+        </div>
+        <div className="kpi-cell">
+          <div className="kpi-label">{t('myLoans.fines')}</div>
+          <div className="kpi-value" style={{ fontSize: '1.5rem' }}>
+            {formatMoney(unpaidTotal, i18n.language)}
           </div>
-          <div className="text-xs text-muted mt-2">
-            {formatMoney(data.fines.filter((f: any) => !f.paid).reduce((s: number, f: any) => s + f.amount_vnd, 0), i18n.language)} unpaid
+          <div className="kpi-sub">{data.fines.length} record(s)</div>
+        </div>
+        <div className="kpi-cell" style={{ gridColumn: 'span 2' }}>
+          <div className="flex justify-between items-center">
+            <span className="kpi-label flex items-center gap-2"><QrCode size={13} /> {t('myLoans.qrTitle')}</span>
+            <span className="mono text-xs" style={{ color: 'var(--accent-brass)' }}>
+              {t('myLoans.qrRefresh')} {countdown}s
+            </span>
           </div>
+          <div className="mono font-bold mt-2" style={{ fontSize: '0.88rem', wordBreak: 'break-all', color: 'var(--brand-oxford)' }}>
+            {data.qr_card?.token}
+          </div>
+          <div className="kpi-sub">{user?.user_code} · {user?.full_name} ({user?.role})</div>
         </div>
       </div>
 
       <h2 className="mb-3">{t('myLoans.activeLoans')}</h2>
-      <div className="table-wrap mb-4">
+      <div className="table-wrap mb-6">
         <table>
           <thead>
             <tr><th>Book</th><th>Barcode</th><th>{t('common.branch')}</th><th>Due Date</th><th>{t('common.status')}</th><th>{t('common.actions')}</th></tr>
@@ -115,18 +121,18 @@ export const MyLoansPage: React.FC = () => {
             ) : data.loans.map((ln: any) => (
               <tr key={ln.id}>
                 <td>
-                  <div className="font-bold">{ln.book_title}</div>
+                  <div className="font-serif font-bold">{ln.book_title}</div>
                   <div className="text-xs text-muted">{ln.book_author}</div>
                 </td>
                 <td className="mono">{ln.barcode}</td>
                 <td className="mono">{ln.borrow_branch_code}</td>
                 <td className="mono">
                   {formatDateLocal(ln.due_date, i18n.language)}
-                  {ln.is_overdue && <span className="badge badge-danger" style={{ marginLeft: 6 }}>OVERDUE</span>}
+                  {ln.is_overdue && <span className="status-dot st-danger" style={{ marginLeft: 8 }}>OVERDUE</span>}
                 </td>
                 <td><StatusBadge status={ln.status} /></td>
                 <td>
-                  <div className="flex gap-2 wrap">
+                  <div className="flex gap-2 wrap items-center">
                     {ln.status === 'ON_LOAN' && (
                       <button className="btn btn-sm" onClick={() => downloadDueDateICS(ln.book_title, ln.barcode, ln.due_date)}>
                         <CalendarPlus size={13} /> {t('myLoans.addCalendar')}

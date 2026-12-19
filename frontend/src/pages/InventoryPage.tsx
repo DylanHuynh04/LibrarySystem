@@ -77,64 +77,69 @@ export const InventoryPage: React.FC = () => {
         </div>
       )}
 
-      <div className="panel mb-4">
+      <div className="mb-6">
         <h3 className="mb-3">{t('inventory.branchesTitle')}</h3>
-        <div className="grid-4">
-          {branches.map((b) => (
-            <div
-              key={b.code}
-              className="panel-subtle"
-              style={{
-                cursor: 'pointer',
-                borderColor: selectedLoc?.code === b.code ? 'var(--brand-oxford)' : undefined,
-              }}
-              onClick={() => setSelectedLoc(b)}
-            >
-              <div className="mono font-bold" style={{ color: 'var(--brand-oxford)' }}>{b.code}</div>
-              <div className="font-bold mt-2">{b.name}</div>
-              <div className="text-xs text-secondary mt-2">{b.address}</div>
-              <div className="text-xs text-muted mt-2">{b.opening_hours}</div>
-              <a
-                className="btn btn-sm mt-3"
-                href={`https://www.google.com/maps/search/?api=1&query=${b.latitude},${b.longitude}`}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <ExternalLink size={12} /> {t('inventory.directions')}
-              </a>
-            </div>
-          ))}
-          {partners.map((p) => (
-            <div
-              key={p.code}
-              className="panel-subtle"
-              style={{
-                cursor: 'pointer',
-                borderColor: selectedLoc?.code === p.code ? 'var(--brand-oxford)' : 'var(--accent-brass)',
-              }}
-              onClick={() => setSelectedLoc(p)}
-            >
-              <div className="flex justify-between items-center">
-                <span className="mono font-bold" style={{ color: 'var(--accent-brass)' }}>{p.code}</span>
-                <StatusBadge status={p.circuit_open ? 'CIRCUIT_OPEN' : p.status} />
-              </div>
-              <div className="font-bold mt-2">{p.name}</div>
-              <div className="text-xs text-secondary mt-2">{p.address}</div>
-              <a
-                className="btn btn-sm mt-3"
-                href={`https://www.google.com/maps/search/?api=1&query=${p.latitude},${p.longitude}`}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <ExternalLink size={12} /> {t('inventory.directions')}
-              </a>
-            </div>
-          ))}
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Code</th><th>Name</th><th>Address</th><th>{t('common.status')}</th><th style={{ textAlign: 'right' }}>Map</th></tr></thead>
+            <tbody>
+              {branches.map((b) => (
+                <tr
+                  key={b.code}
+                  style={{
+                    cursor: 'pointer',
+                    background: selectedLoc?.code === b.code ? 'var(--brand-oxford-tint)' : undefined,
+                  }}
+                  onClick={() => setSelectedLoc(b)}
+                >
+                  <td className="mono font-bold" style={{ color: 'var(--brand-oxford)' }}>{b.code}</td>
+                  <td className="font-bold">{b.name}</td>
+                  <td className="text-sm text-secondary">{b.address}</td>
+                  <td><StatusBadge status="ACTIVE" /></td>
+                  <td style={{ textAlign: 'right' }}>
+                    <a
+                      className="btn btn-sm"
+                      href={`https://www.google.com/maps/search/?api=1&query=${b.latitude},${b.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <ExternalLink size={12} /> {t('inventory.directions')}
+                    </a>
+                  </td>
+                </tr>
+              ))}
+              {partners.map((p) => (
+                <tr
+                  key={p.code}
+                  style={{
+                    cursor: 'pointer',
+                    background: selectedLoc?.code === p.code ? 'var(--brand-oxford-tint)' : undefined,
+                  }}
+                  onClick={() => setSelectedLoc(p)}
+                >
+                  <td className="mono font-bold" style={{ color: 'var(--accent-brass)' }}>{p.code}</td>
+                  <td className="font-bold">{p.name}</td>
+                  <td className="text-sm text-secondary">{p.address}</td>
+                  <td><StatusBadge status={p.circuit_open ? 'CIRCUIT_OPEN' : p.status} /></td>
+                  <td style={{ textAlign: 'right' }}>
+                    <a
+                      className="btn btn-sm"
+                      href={`https://www.google.com/maps/search/?api=1&query=${p.latitude},${p.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <ExternalLink size={12} /> {t('inventory.directions')}
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
         {selectedLoc && (
-          <div className="mt-4" style={{ borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border-hairline)' }}>
+          <div className="mt-3" style={{ border: '1px solid var(--border-hairline)', overflow: 'hidden' }}>
             <iframe
               title={`Map ${selectedLoc.name}`}
               width="100%"

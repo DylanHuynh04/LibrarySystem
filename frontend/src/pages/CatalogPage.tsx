@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy as CopyIcon, Check, Search, BookOpen, X } from 'lucide-react';
+import { Check, Copy as CopyIcon, Search, X } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { StatusBadge } from '../components/StatusBadge';
 
 export const CatalogPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isEn = i18n.language.startsWith('en');
   const { user } = useAuth();
   const [q, setQ] = useState('');
   const [mode, setMode] = useState<'hybrid' | 'keyword' | 'semantic'>('hybrid');
@@ -60,13 +61,13 @@ export const CatalogPage: React.FC = () => {
 
   return (
     <div>
-      <div className="page-header">
+      <div className="page-header" style={{ marginBottom: 0, borderBottom: 'none', paddingBottom: 8 }}>
         <div>
           <div className="page-eyebrow">{t('catalog.eyebrow')}</div>
           <h1>{t('catalog.title')}</h1>
           <p className="page-desc">{t('catalog.subtitle')}</p>
         </div>
-        <span className="badge badge-brass mono">
+        <span className="mono text-sm text-secondary">
           {data.total} {t('catalog.results')}
         </span>
       </div>
@@ -74,91 +75,106 @@ export const CatalogPage: React.FC = () => {
       {flash && (
         <div className={`alert ${flash.type === 'ok' ? 'alert-ok' : 'alert-err'} mb-4`}>
           <span>{flash.text}</span>
-          <button className="btn btn-sm" onClick={() => setFlash(null)}><X size={13} /></button>
+          <button className="btn btn-sm btn-quiet" onClick={() => setFlash(null)}><X size={13} /></button>
         </div>
       )}
 
-      <div className="panel mb-4">
-        <div className="grid-4" style={{ alignItems: 'end' }}>
-          <div style={{ gridColumn: 'span 2' }}>
-            <label className="label">{t('common.search')}</label>
-            <div className="flex gap-2">
-              <input
-                className="input"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder={t('catalog.placeholder')}
-              />
-              <button className="btn btn-primary" onClick={load}><Search size={15} /></button>
-            </div>
-          </div>
-          <div>
-            <label className="label">Search Mode</label>
-            <select className="select" value={mode} onChange={(e) => setMode(e.target.value as any)}>
-              <option value="hybrid">{t('catalog.modeHybrid')}</option>
-              <option value="keyword">{t('catalog.modeKeyword')}</option>
-              <option value="semantic">{t('catalog.modeSemantic')}</option>
+      {/* Unboxed Archival Search Bar */}
+      <form
+        className="opac-search-bar"
+        onSubmit={(e) => {
+          e.preventDefault();
+          load();
+        }}
+      >
+        <div>
+          <label className="label">{t('common.search')}</label>
+          <input
+            className="input"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t('catalog.placeholder')}
+          />
+        </div>
+        <div>
+          <label className="label">Mode</label>
+          <select className="select" value={mode} onChange={(e) => setMode(e.target.value as any)}>
+            <option value="hybrid">{t('catalog.modeHybrid')}</option>
+            <option value="keyword">{t('catalog.modeKeyword')}</option>
+            <option value="semantic">{t('catalog.modeSemantic')}</option>
+          </select>
+        </div>
+        <div>
+          <label className="label">{t('common.branch')}</label>
+          <select className="select" value={branch} onChange={(e) => setBranch(e.target.value)}>
+            <option value="">{t('common.all')}</option>
+            <option value="CN10">CN10</option>
+            <option value="CN03">CN03</option>
+            <option value="CNNB">CNNB</option>
+          </select>
+        </div>
+        <div className="flex gap-2" style={{ alignItems: 'flex-end' }}>
+          <div style={{ minWidth: 150 }}>
+            <label className="label">{isEn ? 'Category' : 'Thể loại'}</label>
+            <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">{t('common.all')}</option>
+              {(data.categories || []).map((c: string) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
             </select>
           </div>
-          <div className="flex gap-2">
-            <div style={{ flex: 1 }}>
-              <label className="label">{t('common.branch')}</label>
-              <select className="select" value={branch} onChange={(e) => setBranch(e.target.value)}>
-                <option value="">{t('common.all')}</option>
-                <option value="CN10">CN10</option>
-                <option value="CN03">CN03</option>
-                <option value="CNNB">CNNB</option>
-              </select>
-            </div>
-            <div style={{ flex: 1 }}>
-              <label className="label">Category</label>
-              <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
-                <option value="">{t('common.all')}</option>
-                {(data.categories || []).map((c: string) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <button type="submit" className="btn btn-primary" aria-label={t('common.search')}>
+            <Search size={15} />
+          </button>
         </div>
-      </div>
+      </form>
 
-      <div className="table-wrap">
+      {/* Ruled Archival Ledger Table (zero badge soup) */}
+      <div className="table-wrap" style={{ borderTop: 'none' }}>
         <table>
           <thead>
             <tr>
-              <th>Book / ISBN</th>
-              <th>Category</th>
+              <th>{isEn ? 'Title & Bibliographic Info' : 'Nhan đề & Thư mục'}</th>
+              <th>{isEn ? 'Subject' : 'Chủ đề'}</th>
               <th>CN10</th>
               <th>CN03</th>
               <th>CNNB</th>
               <th>{t('catalog.availableTotal')}</th>
-              <th>{t('common.actions')}</th>
+              <th style={{ textAlign: 'right' }}>{t('common.actions')}</th>
             </tr>
           </thead>
           <tbody>
-            {data.items.map((item: any) => (
+            {data.items.length === 0 ? (
+              <tr><td colSpan={7} className="text-muted">{t('common.empty')}</td></tr>
+            ) : data.items.map((item: any) => (
               <tr key={item.id}>
                 <td>
-                  <div className="font-bold" style={{ fontFamily: 'var(--font-serif)', fontSize: '1rem' }}>{item.title}</div>
-                  <div className="text-xs text-secondary">{item.author} · <span className="mono">{item.isbn}</span></div>
-                  {item.summary && <div className="text-xs text-muted mt-2" style={{ maxWidth: 440 }}>{item.summary}</div>}
-                </td>
-                <td><span className="badge badge-neutral">{item.category || 'General'}</span></td>
-                <td className="mono">{item.branch_stats?.CN10?.available ?? 0}/{item.branch_stats?.CN10?.total ?? 0}</td>
-                <td className="mono">{item.branch_stats?.CN03?.available ?? 0}/{item.branch_stats?.CN03?.total ?? 0}</td>
-                <td className="mono">{item.branch_stats?.CNNB?.available ?? 0}/{item.branch_stats?.CNNB?.total ?? 0}</td>
-                <td>
-                  <span className={`badge ${item.total_available > 0 ? 'badge-ok' : 'badge-loan'}`}>
-                    {item.total_available} / {item.total_copies}
-                  </span>
-                </td>
-                <td>
-                  <div className="flex gap-2">
-                    <button className="btn btn-sm btn-primary" onClick={() => openDetail(item.id)}>
-                      <BookOpen size={13} /> {t('catalog.detail')}
-                    </button>
+                  <div className="font-serif font-bold" style={{ fontSize: '1.05rem', color: 'var(--ink-primary)' }}>
+                    {item.title}
                   </div>
+                  <div className="text-xs text-secondary mt-1">
+                    {item.author} · <span className="mono">{item.isbn}</span>
+                  </div>
+                  {item.summary && (
+                    <div className="text-xs text-muted mt-1" style={{ maxWidth: '58ch' }}>
+                      {item.summary}
+                    </div>
+                  )}
+                </td>
+                <td className="cat-tag">{item.category || 'General'}</td>
+                <td className="mono text-sm">{item.branch_stats?.CN10?.available ?? 0}/{item.branch_stats?.CN10?.total ?? 0}</td>
+                <td className="mono text-sm">{item.branch_stats?.CN03?.available ?? 0}/{item.branch_stats?.CN03?.total ?? 0}</td>
+                <td className="mono text-sm">{item.branch_stats?.CNNB?.available ?? 0}/{item.branch_stats?.CNNB?.total ?? 0}</td>
+                <td>
+                  <StatusBadge
+                    status={item.total_available > 0 ? 'AVAILABLE' : 'ON_LOAN'}
+                    label={`${item.total_available} / ${item.total_copies}`}
+                  />
+                </td>
+                <td style={{ textAlign: 'right' }}>
+                  <button className="btn btn-sm" onClick={() => openDetail(item.id)}>
+                    {t('catalog.detail')}
+                  </button>
                 </td>
               </tr>
             ))}
@@ -172,19 +188,23 @@ export const CatalogPage: React.FC = () => {
             <div className="flex justify-between items-center mb-4">
               <div>
                 <div className="page-eyebrow mono">{selectedBook.isbn}</div>
-                <h2>{selectedBook.title}</h2>
-                <div className="text-sm text-secondary">{selectedBook.author} · {selectedBook.publisher} ({selectedBook.publish_year})</div>
+                <h2 style={{ fontSize: '1.5rem' }}>{selectedBook.title}</h2>
+                <div className="text-sm text-secondary mt-1">
+                  {selectedBook.author} · {selectedBook.publisher} ({selectedBook.publish_year})
+                </div>
               </div>
-              <button className="btn btn-icon" onClick={() => setSelectedBook(null)}><X size={16} /></button>
+              <button className="btn btn-icon btn-quiet" onClick={() => setSelectedBook(null)} aria-label={t('common.close')}>
+                <X size={16} />
+              </button>
             </div>
-            <p className="text-sm text-secondary mb-4">{selectedBook.summary}</p>
+            <p className="text-sm text-secondary" style={{ maxWidth: '66ch' }}>{selectedBook.summary}</p>
 
             {user && ['STUDENT', 'LECTURER'].includes(user.role) && (
-              <div className="panel-subtle mb-4">
-                <h3 className="mb-2">{t('catalog.reserveTitle')}</h3>
+              <div className="section-rule">
+                <div className="label mb-2">{t('catalog.reserveTitle')}</div>
                 {selectedBook.available_count > 0 ? (
                   <div className="flex gap-3 wrap items-center">
-                    <select className="select" style={{ maxWidth: 180 }} value={pickupBranch} onChange={(e) => setPickupBranch(e.target.value)}>
+                    <select className="select" style={{ maxWidth: 200 }} value={pickupBranch} onChange={(e) => setPickupBranch(e.target.value)}>
                       <option value="CN10">CN10 (Quận 10)</option>
                       <option value="CN03">CN03 (Quận 3)</option>
                       <option value="CNNB">CNNB (Nhà Bè)</option>
@@ -199,13 +219,19 @@ export const CatalogPage: React.FC = () => {
               </div>
             )}
 
-            <div className="panel-subtle mb-4">
-              <h3 className="mb-2">{t('catalog.cite')} (1-click APA / IEEE / BibTeX)</h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="section-rule">
+              <div className="label mb-2">{t('catalog.cite')} (APA · IEEE · BibTeX)</div>
+              <div style={{ borderTop: '1px solid var(--border-hairline)' }}>
                 {(['apa', 'ieee', 'bibtex'] as const).map((fmt) => (
-                  <div key={fmt} className="flex justify-between items-center gap-2" style={{ background: 'var(--bg-surface)', padding: '8px 10px', borderRadius: 4, border: '1px solid var(--border-hairline)' }}>
+                  <div
+                    key={fmt}
+                    className="flex justify-between items-center gap-3"
+                    style={{ padding: '10px 0', borderBottom: '1px solid var(--border-hairline)' }}
+                  >
                     <div className="text-xs" style={{ whiteSpace: 'pre-wrap', flex: 1 }}>
-                      <span className="badge badge-brass" style={{ marginRight: 8 }}>{fmt.toUpperCase()}</span>
+                      <strong className="mono" style={{ color: 'var(--accent-brass)', marginRight: 10 }}>
+                        {fmt.toUpperCase()}
+                      </strong>
                       <span className={fmt === 'bibtex' ? 'mono' : ''}>{selectedBook.citations[fmt]}</span>
                     </div>
                     <button className="btn btn-sm" onClick={() => copyCitation(fmt, selectedBook.citations[fmt])}>
@@ -217,44 +243,48 @@ export const CatalogPage: React.FC = () => {
               </div>
             </div>
 
-            <h3 className="mb-2">{t('catalog.copiesTitle')}</h3>
-            <div className="table-wrap mb-4">
-              <table>
-                <thead><tr><th>Barcode</th><th>{t('common.branch')}</th><th>Shelf</th><th>{t('common.status')}</th></tr></thead>
-                <tbody>
-                  {selectedBook.copies.map((c: any) => (
-                    <tr key={c.id}>
-                      <td className="mono font-bold">{c.barcode}</td>
-                      <td className="mono">{c.branch_code}</td>
-                      <td>{c.shelf_location || '—'}</td>
-                      <td><StatusBadge status={c.status} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <h3 className="mb-2">{t('catalog.queueTitle')}</h3>
-            {selectedBook.queue.length === 0 ? (
-              <div className="text-sm text-muted">{t('common.empty')}</div>
-            ) : (
+            <div className="section-rule">
+              <div className="label mb-2">{t('catalog.copiesTitle')}</div>
               <div className="table-wrap">
                 <table>
-                  <thead><tr><th>#</th><th>User</th><th>Role</th><th>Pickup</th><th>{t('common.status')}</th></tr></thead>
+                  <thead><tr><th>Barcode</th><th>{t('common.branch')}</th><th>Shelf</th><th>{t('common.status')}</th></tr></thead>
                   <tbody>
-                    {selectedBook.queue.map((qItem: any, idx: number) => (
-                      <tr key={qItem.id}>
-                        <td className="mono">{idx + 1}</td>
-                        <td className="mono">{qItem.user_code}</td>
-                        <td>{qItem.user_role}</td>
-                        <td className="mono">{qItem.pickup_branch_code}</td>
-                        <td><StatusBadge status={qItem.status} /></td>
+                    {selectedBook.copies.map((c: any) => (
+                      <tr key={c.id}>
+                        <td className="mono font-bold">{c.barcode}</td>
+                        <td className="mono">{c.branch_code}</td>
+                        <td>{c.shelf_location || '—'}</td>
+                        <td><StatusBadge status={c.status} /></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            )}
+            </div>
+
+            <div className="section-rule">
+              <div className="label mb-2">{t('catalog.queueTitle')}</div>
+              {selectedBook.queue.length === 0 ? (
+                <div className="text-sm text-muted">{t('common.empty')}</div>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead><tr><th>#</th><th>User</th><th>Role</th><th>Pickup</th><th>{t('common.status')}</th></tr></thead>
+                    <tbody>
+                      {selectedBook.queue.map((qItem: any, idx: number) => (
+                        <tr key={qItem.id}>
+                          <td className="mono">{idx + 1}</td>
+                          <td className="mono">{qItem.user_code}</td>
+                          <td>{qItem.user_role}</td>
+                          <td className="mono">{qItem.pickup_branch_code}</td>
+                          <td><StatusBadge status={qItem.status} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

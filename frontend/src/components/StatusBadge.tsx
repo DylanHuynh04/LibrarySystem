@@ -1,36 +1,37 @@
 import React from 'react';
 
-const STATUS_CLASS: Record<string, string> = {
-  AVAILABLE: 'badge-ok',
-  ACTIVE: 'badge-ok',
-  OK: 'badge-ok',
-  FULFILLED: 'badge-ok',
-  RECEIVED: 'badge-ok',
-  RETURNED: 'badge-ok',
-  SENT_BACK: 'badge-ok',
-  APPROVED: 'badge-held',
-  HELD: 'badge-held',
-  READY_FOR_PICKUP: 'badge-held',
-  READY: 'badge-held',
-  RECEIVED_AT_BRANCH: 'badge-held',
-  ON_LOAN: 'badge-loan',
-  LOANED: 'badge-loan',
-  PENDING: 'badge-loan',
-  WAITING: 'badge-loan',
-  SUBMITTED: 'badge-loan',
-  IN_TRANSIT: 'badge-transit',
-  PENDING_TRANSFER: 'badge-transit',
-  KEPT_AT_RETURN_BRANCH: 'badge-transit',
-  LOST: 'badge-danger',
-  REJECTED: 'badge-danger',
-  EXPIRED: 'badge-danger',
-  PAUSED: 'badge-danger',
-  CIRCUIT_OPEN: 'badge-danger',
-  OVERDUE: 'badge-danger',
-  CANCELLED: 'badge-neutral',
+const STATUS_TONE: Record<string, string> = {
+  AVAILABLE: 'st-ok',
+  ACTIVE: 'st-ok',
+  OK: 'st-ok',
+  FULFILLED: 'st-ok',
+  RECEIVED: 'st-ok',
+  RETURNED: 'st-ok',
+  SENT_BACK: 'st-ok',
+  APPROVED: 'st-held',
+  HELD: 'st-held',
+  READY_FOR_PICKUP: 'st-held',
+  READY: 'st-held',
+  RECEIVED_AT_BRANCH: 'st-held',
+  ON_LOAN: 'st-loan',
+  LOANED: 'st-loan',
+  PENDING: 'st-loan',
+  WAITING: 'st-loan',
+  SUBMITTED: 'st-loan',
+  IN_TRANSIT: 'st-transit',
+  PENDING_TRANSFER: 'st-transit',
+  KEPT_AT_RETURN_BRANCH: 'st-transit',
+  LOST: 'st-danger',
+  REJECTED: 'st-danger',
+  EXPIRED: 'st-danger',
+  PAUSED: 'st-danger',
+  CIRCUIT_OPEN: 'st-danger',
+  OVERDUE: 'st-danger',
+  CANCELLED: 'st-neutral',
 };
 
+/** Typographic dot status indicator (eliminates rainbow status-chip soup). */
 export const StatusBadge: React.FC<{ status: string; label?: string }> = ({ status, label }) => {
-  const cls = STATUS_CLASS[status] || 'badge-neutral';
-  return <span className={`badge ${cls}`}>{label || status}</span>;
+  const tone = STATUS_TONE[status] || 'st-neutral';
+  return <span className={`status-dot ${tone}`}>{label || status}</span>;
 };

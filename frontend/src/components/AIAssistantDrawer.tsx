@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { BookOpen, Send, ShieldCheck, X, ArrowRight, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BookOpen, Send, ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 
 interface Citation {
@@ -85,47 +85,56 @@ export const AIAssistantDrawer: React.FC<{ open: boolean; onClose: () => void }>
         <div
           style={{
             padding: '16px 20px',
-            borderBottom: '1px solid var(--border-hairline)',
+            borderBottom: '1px solid var(--border-ink)',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            background: 'var(--bg-elevated)',
           }}
         >
           <div>
             <div className="flex items-center gap-2">
-              <BookOpen size={18} color="var(--brand-oxford)" />
+              <BookOpen size={17} color="var(--brand-oxford)" />
               <h3 style={{ margin: 0 }}>{t('assistant.title')}</h3>
             </div>
-            <div className="mt-2">
-              <span className="badge badge-ok">
-                <ShieldCheck size={12} /> {t('assistant.polpBadge')}
-              </span>
+            <div className="status-dot st-ok mt-1">
+              <ShieldCheck size={12} /> {t('assistant.polpBadge')}
             </div>
           </div>
-          <button className="btn btn-icon" onClick={onClose} aria-label={t('common.close')}>
+          <button className="btn btn-icon btn-quiet" onClick={onClose} aria-label={t('common.close')}>
             <X size={16} />
           </button>
         </div>
 
-        <div style={{ padding: '10px 18px', background: 'var(--bg-subtle)', fontSize: '0.76rem', color: 'var(--ink-secondary)', borderBottom: '1px solid var(--border-hairline)' }}>
+        <div style={{ padding: '10px 20px', background: 'var(--bg-well)', fontSize: '0.75rem', color: 'var(--ink-secondary)', borderBottom: '1px solid var(--border-hairline)' }}>
           {t('assistant.desc')}
         </div>
 
-        <div style={{ flex: 1, overflowY: 'auto', padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ flex: 1, overflowY: 'auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
           {messages.length === 0 && (
             <div>
               <p className="text-sm text-muted mb-3">{t('assistant.deniedHint')}</p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ borderTop: '1px solid var(--border-hairline)' }}>
                 {starters.map((s) => (
                   <button
                     key={s}
-                    className="btn"
-                    style={{ justifyContent: 'space-between', textAlign: 'left', fontSize: '0.82rem' }}
+                    type="button"
+                    className="btn-quiet w-full"
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      textAlign: 'left',
+                      fontSize: '0.84rem',
+                      padding: '11px 4px',
+                      border: 'none',
+                      borderBottom: '1px solid var(--border-hairline)',
+                      cursor: 'pointer',
+                      color: 'var(--ink-primary)',
+                    }}
                     onClick={() => ask(s)}
                   >
                     <span>{s}</span>
-                    <ArrowRight size={14} />
+                    <ArrowRight size={14} color="var(--accent-brass)" />
                   </button>
                 ))}
               </div>
@@ -136,33 +145,29 @@ export const AIAssistantDrawer: React.FC<{ open: boolean; onClose: () => void }>
             <div
               key={idx}
               style={{
-                alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
-                maxWidth: '92%',
-                padding: '10px 13px',
-                borderRadius: 8,
-                background: m.role === 'user' ? 'var(--brand-oxford)' : m.refused ? 'var(--st-danger-bg)' : 'var(--bg-subtle)',
+                alignSelf: m.role === 'user' ? 'flex-end' : 'stretch',
+                maxWidth: m.role === 'user' ? '85%' : '100%',
+                padding: m.role === 'user' ? '9px 12px' : '12px 0 12px 14px',
+                borderRadius: m.role === 'user' ? 4 : 0,
+                background: m.role === 'user' ? 'var(--brand-oxford)' : 'transparent',
                 color: m.role === 'user' ? '#ffffff' : 'var(--ink-primary)',
-                border: m.refused ? '1px solid var(--st-danger)' : '1px solid var(--border-hairline)',
+                borderLeft: m.role === 'assistant' ? `2px solid ${m.refused ? 'var(--sem-danger)' : 'var(--accent-brass)'}` : 'none',
                 fontSize: '0.85rem',
                 whiteSpace: 'pre-wrap',
               }}
             >
               {m.refused && (
-                <div className="flex items-center gap-2 text-xs font-bold mb-2" style={{ color: 'var(--st-danger)' }}>
+                <div className="flex items-center gap-2 text-xs font-bold mb-2" style={{ color: 'var(--sem-danger)' }}>
                   <AlertTriangle size={13} /> PoLP Guard Triggered
                 </div>
               )}
               <div>{m.text}</div>
               {m.citations && m.citations.length > 0 && (
-                <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--border-hairline)' }}>
-                  <div className="text-xs font-bold text-muted mb-2">{t('assistant.sources')}:</div>
-                  <div className="flex wrap gap-2">
-                    {m.citations.map((c) => (
-                      <span key={c.source_id} className="badge badge-brass" title={c.snippet}>
-                        {c.source_id}
-                      </span>
-                    ))}
-                  </div>
+                <div className="mt-3" style={{ paddingTop: 8, borderTop: '1px solid var(--border-hairline)' }}>
+                  <span className="text-xs text-muted mono">{t('assistant.sources')}: </span>
+                  <span className="mono text-xs" style={{ color: 'var(--accent-brass)' }}>
+                    {m.citations.map((c) => c.source_id).join(' · ')}
+                  </span>
                 </div>
               )}
               {m.actions && m.actions.length > 0 && (
@@ -170,7 +175,7 @@ export const AIAssistantDrawer: React.FC<{ open: boolean; onClose: () => void }>
                   {m.actions.map((a) => (
                     <button
                       key={a.path}
-                      className="btn btn-sm btn-primary"
+                      className="btn btn-sm"
                       onClick={() => {
                         onClose();
                         navigate(a.path);
@@ -191,7 +196,7 @@ export const AIAssistantDrawer: React.FC<{ open: boolean; onClose: () => void }>
             e.preventDefault();
             ask(input);
           }}
-          style={{ padding: 14, borderTop: '1px solid var(--border-hairline)', background: 'var(--bg-elevated)' }}
+          style={{ padding: 14, borderTop: '1px solid var(--border-hairline)', background: 'var(--bg-paper)' }}
         >
           <div className="flex gap-2">
             <input
@@ -200,7 +205,7 @@ export const AIAssistantDrawer: React.FC<{ open: boolean; onClose: () => void }>
               onChange={(e) => setInput(e.target.value)}
               placeholder={t('assistant.placeholder')}
             />
-            <button type="submit" className="btn btn-primary" disabled={loading || !input.trim()}>
+            <button type="submit" className="btn btn-primary" disabled={loading || !input.trim()} aria-label={t('assistant.send')}>
               <Send size={15} />
             </button>
           </div>

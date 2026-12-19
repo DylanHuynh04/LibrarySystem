@@ -38,8 +38,8 @@ export const HelpPage: React.FC = () => {
 
       {data && (
         <div className="grid-2">
-          <div className="panel">
-            <h2 className="flex items-center gap-2 mb-3"><BookOpen size={18} /> {isEn ? 'Print Books (Request #2)' : 'Sách giấy (Request #2)'}</h2>
+          <div>
+            <h2 className="flex items-center gap-2 mb-3"><BookOpen size={17} /> {isEn ? 'Print Books (Request #2)' : 'Sách giấy (Request #2)'}</h2>
             <div className="table-wrap">
               <table>
                 <thead><tr><th>{isEn ? 'Rule' : 'Quy tắc'}</th><th>STUDENT</th><th>LECTURER</th></tr></thead>
@@ -55,8 +55,8 @@ export const HelpPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="panel">
-            <h2 className="flex items-center gap-2 mb-3"><ShieldCheck size={18} /> {isEn ? 'E-books (Lab 2 — 24/7)' : 'Sách điện tử (Lab 2 — 24/7)'}</h2>
+          <div>
+            <h2 className="flex items-center gap-2 mb-3"><ShieldCheck size={17} /> {isEn ? 'E-books (Lab 2 — 24/7)' : 'Sách điện tử (Lab 2 — 24/7)'}</h2>
             <div className="table-wrap">
               <table>
                 <thead><tr><th>{isEn ? 'Rule' : 'Quy tắc'}</th><th>STUDENT</th><th>LECTURER</th></tr></thead>
@@ -69,12 +69,12 @@ export const HelpPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
-            <div className="alert alert-ok mt-3 text-xs">
+            <div className="alert alert-ok mt-4 text-xs">
               <span>
                 <strong>AI PoLP:</strong>{' '}
                 {isEn
-                  ? 'The Reading Assistant only reads public README, policy views, and catalog metadata. It can never access private accounts, fines, audit logs, or write endpoints.'
-                  : 'Trợ lý đọc AI chỉ đọc README, chính sách công khai và danh mục sách qua SQL views chỉ đọc. Không thể truy cập mật khẩu, tiền phạt người khác, audit_logs hay thao tác ghi.'}
+                  ? 'The Reading Assistant only reads public README, policy views, and catalog metadata via a locked read-only connection. It can never access private accounts, fines, audit logs, or write endpoints.'
+                  : 'Trợ lý đọc AI chỉ đọc README, chính sách công khai và danh mục sách qua kết nối chỉ đọc tách biệt (ai_readonly_role / SQLite authorizer). Không thể truy cập users, mật khẩu, fines, audit_logs hay thao tác ghi.'}
               </span>
             </div>
           </div>
@@ -82,26 +82,32 @@ export const HelpPage: React.FC = () => {
       )}
 
       {data && (
-        <div className="panel mt-4">
-          <h2 className="flex items-center gap-2 mb-3"><Building2 size={18} /> {isEn ? 'Branches & Partner' : 'Chi nhánh & Đối tác'}</h2>
-          <div className="grid-4">
-            {data.branches.map((b: any) => (
-              <div key={b.code} className="panel-subtle">
-                <div className="mono font-bold" style={{ color: 'var(--brand-oxford)' }}>{b.code}</div>
-                <div className="font-bold mt-2">{b.name}</div>
-                <div className="text-xs text-secondary mt-2">{b.address}</div>
-                <div className="text-xs text-muted mt-2">{b.opening_hours}</div>
-                <div className="text-xs mono mt-2">{b.phone}</div>
-              </div>
-            ))}
-            {data.partners.map((p: any) => (
-              <div key={p.code} className="panel-subtle" style={{ borderColor: 'var(--accent-brass)' }}>
-                <div className="mono font-bold" style={{ color: 'var(--accent-brass)' }}>PARTNER · {p.code}</div>
-                <div className="font-bold mt-2">{p.name}</div>
-                <div className="text-xs text-secondary mt-2">{p.address}</div>
-                <div className="text-xs mono mt-2">{p.phone}</div>
-              </div>
-            ))}
+        <div className="section-rule">
+          <h2 className="flex items-center gap-2 mb-3"><Building2 size={17} /> {isEn ? 'Branches & Partner' : 'Chi nhánh & Đối tác'}</h2>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Code</th><th>Name</th><th>Address</th><th>Hours</th><th>Phone</th></tr></thead>
+              <tbody>
+                {data.branches.map((b: any) => (
+                  <tr key={b.code}>
+                    <td className="mono font-bold" style={{ color: 'var(--brand-oxford)' }}>{b.code}</td>
+                    <td className="font-bold">{b.name}</td>
+                    <td className="text-sm text-secondary">{b.address}</td>
+                    <td className="text-xs text-muted">{b.opening_hours}</td>
+                    <td className="mono text-xs">{b.phone}</td>
+                  </tr>
+                ))}
+                {data.partners.map((p: any) => (
+                  <tr key={p.code}>
+                    <td className="mono font-bold" style={{ color: 'var(--accent-brass)' }}>{p.code}</td>
+                    <td className="font-bold">{p.name}</td>
+                    <td className="text-sm text-secondary">{p.address}</td>
+                    <td className="text-xs text-muted">Partner (ILL / E-book)</td>
+                    <td className="mono text-xs">{p.phone}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

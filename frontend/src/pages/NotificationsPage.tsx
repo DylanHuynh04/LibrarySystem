@@ -49,17 +49,24 @@ export const NotificationsPage: React.FC = () => {
       </div>
 
       <div className="grid-3 mb-4">
-        <div className="panel" style={{ gridColumn: 'span 2' }}>
+        <div style={{ gridColumn: 'span 2' }}>
           <h3 className="mb-3">{isEn ? 'Notification Feed' : 'Danh sách thông báo'}</h3>
           {data.items.length === 0 ? <div className="text-muted text-sm">{t('common.empty')}</div> : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ borderTop: '1px solid var(--border-ink)' }}>
               {data.items.map((n: any) => (
-                <div key={n.id} className="panel-subtle" style={{ borderLeft: n.is_read ? undefined : '3px solid var(--accent-brass)' }}>
-                  <div className="flex justify-between items-center">
+                <div
+                  key={n.id}
+                  style={{
+                    padding: '14px 0 14px 14px',
+                    borderBottom: '1px solid var(--border-hairline)',
+                    borderLeft: n.is_read ? '2px solid transparent' : '2px solid var(--accent-brass)',
+                  }}
+                >
+                  <div className="flex justify-between items-center gap-2">
                     <span className="font-bold text-sm">{isEn ? n.title_en : n.title_vi}</span>
                     <span className="text-xs mono text-muted">{formatDateTimeLocal(n.created_at, i18n.language)}</span>
                   </div>
-                  <div className="text-xs text-secondary mt-2">{isEn ? n.body_en : n.body_vi}</div>
+                  <div className="text-xs text-secondary mt-1">{isEn ? n.body_en : n.body_vi}</div>
                 </div>
               ))}
             </div>

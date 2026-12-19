@@ -169,29 +169,35 @@ export const AdminPage: React.FC = () => {
       )}
 
       {tab === 'partners' && (
-        <div className="grid-2">
-          {settings.partners.map((p: any) => (
-            <div key={p.code} className="panel">
-              <div className="flex justify-between items-center mb-3">
-                <h3>{p.name} ({p.code})</h3>
-                <StatusBadge status={p.circuit_open ? 'CIRCUIT_OPEN' : p.status} />
-              </div>
-              <div className="flex gap-2 wrap">
-                <button className="btn btn-sm btn-primary" onClick={async () => {
-                  await apiRequest(`/api/v1/admin/partners/${p.code}/status`, { method: 'PATCH', body: JSON.stringify({ new_status: p.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE' }) });
-                  load();
-                }}>
-                  {p.status === 'ACTIVE' ? 'Pause Partner' : 'Activate Partner'}
-                </button>
-                <button className="btn btn-sm btn-danger" onClick={async () => {
-                  await apiRequest(`/api/v1/admin/partners/${p.code}/circuit`, { method: 'PATCH', body: JSON.stringify({ circuit_open: !p.circuit_open }) });
-                  load();
-                }}>
-                  {p.circuit_open ? 'Close Circuit Breaker' : 'Simulate Outage (Open Circuit)'}
-                </button>
-              </div>
-            </div>
-          ))}
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Code</th><th>Name</th><th>{t('common.status')}</th><th style={{ textAlign: 'right' }}>{t('common.actions')}</th></tr></thead>
+            <tbody>
+              {settings.partners.map((p: any) => (
+                <tr key={p.code}>
+                  <td className="mono font-bold" style={{ color: 'var(--accent-brass)' }}>{p.code}</td>
+                  <td className="font-bold">{p.name}</td>
+                  <td><StatusBadge status={p.circuit_open ? 'CIRCUIT_OPEN' : p.status} /></td>
+                  <td style={{ textAlign: 'right' }}>
+                    <div className="flex gap-2 wrap" style={{ justifyContent: 'flex-end' }}>
+                      <button className="btn btn-sm" onClick={async () => {
+                        await apiRequest(`/api/v1/admin/partners/${p.code}/status`, { method: 'PATCH', body: JSON.stringify({ new_status: p.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE' }) });
+                        load();
+                      }}>
+                        {p.status === 'ACTIVE' ? 'Pause Partner' : 'Activate Partner'}
+                      </button>
+                      <button className="btn btn-sm btn-danger" onClick={async () => {
+                        await apiRequest(`/api/v1/admin/partners/${p.code}/circuit`, { method: 'PATCH', body: JSON.stringify({ circuit_open: !p.circuit_open }) });
+                        load();
+                      }}>
+                        {p.circuit_open ? 'Close Circuit' : 'Simulate Outage'}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
@@ -243,7 +249,7 @@ export const AdminPage: React.FC = () => {
                     <tr key={l.id}>
                       <td className="mono text-xs">{formatDateTimeLocal(l.created_at, i18n.language)}</td>
                       <td className="mono font-bold">{l.actor_code}</td>
-                      <td><span className="badge badge-brass">{l.action}</span></td>
+                      <td className="mono text-xs" style={{ color: 'var(--accent-brass)', fontWeight: 600 }}>{l.action}</td>
                       <td className="mono text-xs">{l.entity_type}#{l.entity_id}</td>
                       <td className="mono text-xs" style={{ maxWidth: 320, overflowWrap: 'anywhere' }}>{l.after_state || l.note || '—'}</td>
                     </tr>
