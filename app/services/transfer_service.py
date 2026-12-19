@@ -173,7 +173,8 @@ class TransferService:
         copy = transfer.copy
         old_branch = copy.branch_code
         copy.branch_code = transfer.from_branch_code
-        copy.status = "AVAILABLE"
+        # COR-2: Kiểm tra hàng đợi giữ chỗ tại chi nhánh trả trước khi trả về AVAILABLE
+        ReservationService.assign_next_or_release_copy(db, copy, librarian.user_code)
         transfer.status = "KEPT_AT_RETURN_BRANCH"
         transfer.confirmed_by = librarian.user_code
         transfer.resolved_at = get_now()
@@ -185,7 +186,7 @@ class TransferService:
             entity_type="TransferRequest",
             entity_id=transfer.id,
             before_state={"owner_branch": old_branch, "status": "IN_TRANSIT"},
-            after_state={"owner_branch": copy.branch_code, "copy_status": "AVAILABLE"},
+            after_state={"owner_branch": copy.branch_code, "copy_status": copy.status},
         )
         db.commit()
         db.refresh(transfer)

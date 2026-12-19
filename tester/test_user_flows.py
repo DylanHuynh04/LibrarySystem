@@ -12,7 +12,7 @@ Covers:
 - TC-FLOW-08: Accountant fine report CSV export (UTF-8 BOM) & Admin holiday/audit log flow
 """
 from datetime import datetime
-from urllib.parse import unquote
+from urllib.parse import unquote_plus
 
 from app.clock import set_mock_now
 from app.models import Copy, Holiday, ILLRequest, Loan, PartnerLibrary, Reservation, TransferRequest
@@ -44,7 +44,7 @@ def test_student_borrow_limit_4_and_no_renew(client, db_session):
         data={"borrower_code": "SV01", "barcode": cn10_copies[4].barcode},
         follow_redirects=False,
     )
-    assert "giới hạn tối đa 4 cuốn" in unquote(fifth.headers["location"])
+    assert "giới hạn tối đa 4 cuốn" in unquote_plus(fifth.headers["location"])
 
     # Student sees "Không áp dụng cho SV" on /my-loans and POST /loans/{id}/renew is rejected
     login_as(client, "SV01")
@@ -53,7 +53,7 @@ def test_student_borrow_limit_4_and_no_renew(client, db_session):
 
     loan = db_session.query(Loan).filter(Loan.status == "ON_LOAN").first()
     renew_resp = client.post(f"/loans/{loan.id}/renew", follow_redirects=False)
-    assert "Chỉ Giảng viên mới được gia hạn" in unquote(renew_resp.headers["location"])
+    assert "Chỉ Giảng viên mới được gia hạn" in unquote_plus(renew_resp.headers["location"])
 
 
 def test_lecturer_renew_once_and_blocked_when_reserved_or_overdue(client, db_session):
@@ -69,7 +69,7 @@ def test_lecturer_renew_once_and_blocked_when_reserved_or_overdue(client, db_ses
     # GV01 renews loan1 once (+4 months: 2026-07-02 -> 2026-11-02)
     login_as(client, "GV01")
     r1 = client.post(f"/loans/{loan1.id}/renew", follow_redirects=False)
-    assert "Gia hạn thành công" in unquote(r1.headers["location"])
+    assert "Gia hạn thành công" in unquote_plus(r1.headers["location"])
 
     db_session.expire_all()
     loan1 = db_session.query(Loan).filter(Loan.id == loan1.id).first()
@@ -78,7 +78,7 @@ def test_lecturer_renew_once_and_blocked_when_reserved_or_overdue(client, db_ses
 
     # 2nd renewal on loan1 blocked
     r1_again = client.post(f"/loans/{loan1.id}/renew", follow_redirects=False)
-    assert "tối đa (1 lần)" in unquote(r1_again.headers["location"])
+    assert "tối đa (1 lần)" in unquote_plus(r1_again.headers["location"])
 
     # Create a PENDING_TRANSFER reservation on book 2 (loan2's book) -> blocks loan2 renewal
     login_as(client, "TT10")
@@ -88,7 +88,7 @@ def test_lecturer_renew_once_and_blocked_when_reserved_or_overdue(client, db_ses
 
     login_as(client, "GV01")
     r2_blocked = client.post(f"/loans/{loan2.id}/renew", follow_redirects=False)
-    assert "đang có bạn đọc khác chờ giữ chỗ" in unquote(r2_blocked.headers["location"])
+    assert "đang có bạn đọc khác chờ giữ chỗ" in unquote_plus(r2_blocked.headers["location"])
 
     # Cancel SV02's reservation, advance clock past loan2 due_date -> overdue blocks renewal
     res = db_session.query(Reservation).filter(Reservation.status == "PENDING_TRANSFER").first()
@@ -98,7 +98,7 @@ def test_lecturer_renew_once_and_blocked_when_reserved_or_overdue(client, db_ses
     set_mock_now(datetime(2026, 7, 5, 9, 0))
     login_as(client, "GV01")
     r2_overdue = client.post(f"/loans/{loan2.id}/renew", follow_redirects=False)
-    assert "quá hạn, không thể gia hạn" in unquote(r2_overdue.headers["location"])
+    assert "quá hạn, không thể gia hạn" in unquote_plus(r2_overdue.headers["location"])
 
 
 def test_librarian_branch_isolation_and_rbac(client, db_session):
@@ -116,12 +116,12 @@ def test_librarian_branch_isolation_and_rbac(client, db_session):
         data={"borrower_code": "SV01", "barcode": "CN10-0001"},
         follow_redirects=False,
     )
-    assert "không thể cho mượn tại CN03" in unquote(cross_checkout.headers["location"])
+    assert "không thể cho mượn tại CN03" in unquote_plus(cross_checkout.headers["location"])
 
     # TT03 cannot mark a CN10 copy LOST
     cn10_copy = db_session.query(Copy).filter(Copy.barcode == "CN10-0001").first()
     cross_lost = client.post(f"/copies/{cn10_copy.id}/lost", data={"note": "test"}, follow_redirects=False)
-    assert "thuộc chi nhánh của mình" in unquote(cross_lost.headers["location"])
+    assert "thuộc chi nhánh của mình" in unquote_plus(cross_lost.headers["location"])
 
 
 def test_cross_branch_return_in_transit_keep_and_local_hold(client, db_session):
@@ -132,7 +132,7 @@ def test_cross_branch_return_in_transit_keep_and_local_hold(client, db_session):
 
     login_as(client, "TT03")
     ret = client.post("/desk/return", data={"barcode": "CN10-0001"}, follow_redirects=False)
-    assert "Đang vận chuyển về CN10" in unquote(ret.headers["location"])
+    assert "Đang vận chuyển về CN10" in unquote_plus(ret.headers["location"])
 
     db_session.expire_all()
     copy1 = db_session.query(Copy).filter(Copy.barcode == "CN10-0001").first()
@@ -142,7 +142,7 @@ def test_cross_branch_return_in_transit_keep_and_local_hold(client, db_session):
 
     # Keep at return branch CN03 -> owner changes to CN03 and status becomes AVAILABLE
     keep = client.post(f"/transfers/{tr.id}/keep", follow_redirects=False)
-    assert "đổi quyền sở hữu" in unquote(keep.headers["location"])
+    assert "đổi quyền sở hữu" in unquote_plus(keep.headers["location"])
 
     db_session.expire_all()
     copy1 = db_session.query(Copy).filter(Copy.barcode == "CN10-0001").first()
@@ -171,7 +171,7 @@ def test_cross_branch_return_in_transit_keep_and_local_hold(client, db_session):
 
     login_as(client, "TT03")
     ret2 = client.post("/desk/return", data={"barcode": cn10_b2.barcode}, follow_redirects=False)
-    assert "giữ lại chi nhánh trả cho bạn đọc đang chờ" in unquote(ret2.headers["location"])
+    assert "giữ lại chi nhánh trả cho bạn đọc đang chờ" in unquote_plus(ret2.headers["location"])
 
     db_session.expire_all()
     cn10_b2 = db_session.query(Copy).filter(Copy.id == cn10_b2.id).first()
@@ -190,9 +190,10 @@ def test_lecturer_priority_cr2_queue_ordering(client, db_session):
         data={"key": "lecturer_priority_enabled", "value": "true"},
         follow_redirects=False,
     )
-    assert "Đã cập nhật chính sách" in unquote(pol_resp.headers["location"])
+    assert "Đã cập nhật chính sách" in unquote_plus(pol_resp.headers["location"])
 
     # Make CN10-0002 ON_LOAN so only CN10-0001 is AVAILABLE at CN10 for book 1
+    set_mock_now(datetime(2026, 3, 2, 8, 50))
     login_as(client, "TT10")
     client.post("/desk/checkout", data={"borrower_code": "SV05", "barcode": "CN10-0002"})
 
@@ -243,7 +244,7 @@ def test_ill_lifecycle_and_partner_pause_cr1(client, db_session):
         },
         follow_redirects=False,
     )
-    assert "Đã gửi yêu cầu mượn liên thư viện" in unquote(sub.headers["location"])
+    assert "Đã gửi yêu cầu mượn liên thư viện" in unquote_plus(sub.headers["location"])
 
     ill = db_session.query(ILLRequest).first()
     assert ill is not None and ill.status == "SUBMITTED"
@@ -256,7 +257,7 @@ def test_ill_lifecycle_and_partner_pause_cr1(client, db_session):
         data={"new_status": "LOANED"},
         follow_redirects=False,
     )
-    assert "Không thể chuyển trạng thái" in unquote(bad_jump.headers["location"])
+    assert "Không thể chuyển trạng thái" in unquote_plus(bad_jump.headers["location"])
 
     for next_st in ["APPROVED", "IN_TRANSIT", "RECEIVED_AT_BRANCH", "LOANED", "RETURNED", "SENT_BACK"]:
         tr = client.post(
@@ -264,7 +265,7 @@ def test_ill_lifecycle_and_partner_pause_cr1(client, db_session):
             data={"new_status": next_st},
             follow_redirects=False,
         )
-        assert "thành công" in unquote(tr.headers["location"])
+        assert "thành công" in unquote_plus(tr.headers["location"])
 
     db_session.expire_all()
     ill = db_session.query(ILLRequest).filter(ILLRequest.id == ill.id).first()
@@ -277,7 +278,7 @@ def test_ill_lifecycle_and_partner_pause_cr1(client, db_session):
         data={"new_status": "PAUSED"},
         follow_redirects=False,
     )
-    assert "Đã cập nhật trạng thái đối tác" in unquote(pause_resp.headers["location"])
+    assert "Đã cập nhật trạng thái đối tác" in unquote_plus(pause_resp.headers["location"])
 
     partner = db_session.query(PartnerLibrary).filter(PartnerLibrary.code == "ABC").first()
     assert partner.status == "PAUSED"
@@ -293,7 +294,7 @@ def test_ill_lifecycle_and_partner_pause_cr1(client, db_session):
         },
         follow_redirects=False,
     )
-    assert "Tạm dừng liên kết" in unquote(blocked_ill.headers["location"])
+    assert "Tạm dừng liên kết" in unquote_plus(blocked_ill.headers["location"])
 
 
 def test_inventory_mark_lost_and_dashboard_5_states(client, db_session):
@@ -309,7 +310,7 @@ def test_inventory_mark_lost_and_dashboard_5_states(client, db_session):
         data={"note": "Kiểm kê định kỳ không tìm thấy"},
         follow_redirects=False,
     )
-    assert "Thất lạc" in unquote(lost_resp.headers["location"])
+    assert "Thất lạc" in unquote_plus(lost_resp.headers["location"])
 
     db_session.expire_all()
     copy = db_session.query(Copy).filter(Copy.id == copy.id).first()
@@ -342,13 +343,13 @@ def test_accountant_csv_export_and_admin_holiday_audit(client, db_session):
         data={"branch_code": "CN10", "holiday_date_str": "2026-12-25", "reason": "Nghỉ bảo trì hệ thống"},
         follow_redirects=False,
     )
-    assert "Đã thêm ngày nghỉ" in unquote(add_hol.headers["location"])
+    assert "Đã thêm ngày nghỉ" in unquote_plus(add_hol.headers["location"])
 
     hol = db_session.query(Holiday).filter(Holiday.reason == "Nghỉ bảo trì hệ thống").first()
     assert hol is not None
 
     del_hol = client.post(f"/admin/holidays/{hol.id}/delete", follow_redirects=False)
-    assert "Đã xóa ngày nghỉ" in unquote(del_hol.headers["location"])
+    assert "Đã xóa ngày nghỉ" in unquote_plus(del_hol.headers["location"])
 
     logs_page = client.get("/admin/audit-logs")
     assert logs_page.status_code == 200

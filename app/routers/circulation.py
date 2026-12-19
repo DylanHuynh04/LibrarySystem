@@ -35,7 +35,7 @@ def circulation_desk(
     pending_transfers, local_avail_map = ReservationService.get_pending_transfers_for_branch(db, branch)
     transfers = TransferService.get_in_transit_for_branch(db, branch)
     ready_holds = ReservationService.get_ready_holds_for_branch(db, branch)
-    unpaid_fines = FineCalculator.get_unpaid_fines(db)
+    unpaid_fines = FineCalculator.get_unpaid_fines(db, branch_code=branch)
 
     return templates.TemplateResponse(
         request,

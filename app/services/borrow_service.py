@@ -13,7 +13,7 @@ from sqlalchemy import and_
 from sqlalchemy.orm import Session, joinedload
 
 from app.clock import get_now, get_today
-from app.models import Copy, Fine, Loan, Reservation, TransferRequest, User
+from app.models import Branch, Copy, Fine, Loan, Reservation, TransferRequest, User
 from app.services.audit_service import AuditService
 from app.services.calendar_service import CalendarService
 from app.services.exceptions import BusinessError
@@ -226,10 +226,11 @@ class BorrowService:
         if actual_return_date < today and not (return_note and return_note.strip()):
             raise BusinessError("Trả bù theo biên bản giấy bắt buộc phải nhập Ghi chú trả sách (kèm số biên bản)")
 
-        # Tính số ngày trễ và tiền phạt / điểm trừ theo lịch mở cửa của chi nhánh trả
+        # Tính số ngày trễ và tiền phạt / điểm trừ theo lịch mở cửa của chi nhánh trả (COR-1)
         cfg = PolicyService.get_config(db)
         closed_dates = CalendarService.get_closed_dates(db, librarian.branch_code)
-        branch_closed_weekday = copy.branch.closed_weekday if copy.branch else None
+        return_branch = db.query(Branch).filter(Branch.code == librarian.branch_code).first()
+        branch_closed_weekday = return_branch.closed_weekday if return_branch else None
 
         def is_closed_fn(d: date) -> bool:
             return CalendarService.is_closed_day(

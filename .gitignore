@@ -11,9 +11,14 @@ env/
 
 # Local SQLite database, CodeGraph index & environment secrets
 *.db
+*.db-shm
+*.db-wal
 *.sqlite3
 .codegraph/
 .env
+frontend/node_modules/
+frontend/dist/
+backend/storage/
 
 # IDE, OS & local submission/scratch folders
 .vscode/

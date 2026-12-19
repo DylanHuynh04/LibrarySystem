@@ -200,6 +200,12 @@ class CatalogService:
             raise BusinessError("Thủ thư chỉ được thao tác bản sách thuộc chi nhánh của mình", 403)
         if copy.status == "LOST":
             raise BusinessError("Bản sách đã ở trạng thái Thất lạc")
+        # COR-3: Chỉ cho phép báo mất khi bản sách ở trạng thái AVAILABLE
+        if copy.status != "AVAILABLE":
+            raise BusinessError(
+                f"Chỉ được báo thất lạc khi bản sách ở trạng thái Khả dụng (hiện tại: {copy.status})",
+                409,
+            )
 
         before = {"status": copy.status}
         copy.status = "LOST"

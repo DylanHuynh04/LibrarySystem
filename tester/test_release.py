@@ -13,7 +13,7 @@ Covers:
 - TC-REL-08: Regression - offline backdated return requires return_note & rejects invalid dates
 """
 from datetime import date, datetime
-from urllib.parse import unquote
+from urllib.parse import unquote_plus
 
 from app.clock import set_mock_now
 from app.models import Copy, Fine, Loan, Reservation
@@ -60,7 +60,7 @@ def test_fine_student_overdue_skips_sunday_and_holidays_via_clock(client, db_ses
     set_mock_now(datetime(2026, 5, 4, 14, 0))
     resp = client.post("/desk/return", data={"barcode": "CN10-0001"}, follow_redirects=False)
     assert resp.status_code == 303
-    msg = unquote(resp.headers["location"])
+    msg = unquote_plus(resp.headers["location"])
     assert "Trễ 4 ngày mở cửa" in msg
     assert "8,000đ" in msg
 
@@ -119,7 +119,7 @@ def test_fine_lecturer_overdue_zero_vnd_via_clock(client, db_session):
     set_mock_now(datetime(2026, 7, 10, 11, 0))
     resp = client.post("/desk/return", data={"barcode": "CN10-0002"}, follow_redirects=False)
     assert resp.status_code == 303
-    assert "điểm thi đua" in unquote(resp.headers["location"])
+    assert "điểm thi đua" in unquote_plus(resp.headers["location"])
 
     db_session.expire_all()
     fine = db_session.query(Fine).filter(Fine.loan_id == loan.id).first()
@@ -141,7 +141,7 @@ def test_regression_due_date_shifts_from_sunday_and_holidays(client, db_session)
         data={"borrower_code": "SV01", "barcode": "CN10-0001"},
         follow_redirects=False,
     )
-    assert "đã dời từ ngày nghỉ" in unquote(r1.headers["location"])
+    assert "đã dời từ ngày nghỉ" in unquote_plus(r1.headers["location"])
     loan1 = db_session.query(Loan).filter(Loan.status == "ON_LOAN").first()
     assert loan1.due_date == date(2026, 5, 4)
 
@@ -152,7 +152,7 @@ def test_regression_due_date_shifts_from_sunday_and_holidays(client, db_session)
         data={"borrower_code": "SV02", "barcode": "CN10-0002"},
         follow_redirects=False,
     )
-    assert "đã dời từ ngày nghỉ" in unquote(r2.headers["location"])
+    assert "đã dời từ ngày nghỉ" in unquote_plus(r2.headers["location"])
     loan2 = (
         db_session.query(Loan)
         .filter(Loan.status == "ON_LOAN", Loan.id != loan1.id)
@@ -186,7 +186,7 @@ def test_regression_hold_expiry_after_3_days_via_clock(client, db_session):
     login_as(client, "TT10")
     exp_resp = client.post("/reservations/expire", follow_redirects=False)
     assert exp_resp.status_code == 303
-    assert "1 lệnh giữ chỗ hết hạn" in unquote(exp_resp.headers["location"])
+    assert "1 lệnh giữ chỗ hết hạn" in unquote_plus(exp_resp.headers["location"])
 
     db_session.expire_all()
     res1 = db_session.query(Reservation).filter(Reservation.id == res1.id).first()
@@ -208,7 +208,7 @@ def test_regression_fine_payment_and_idempotent_checkout(client, db_session):
     # Accountant KT01 cannot access /desk directly, pay_fine allows ACCOUNTANT
     pay_resp = client.post(f"/fines/{fine.id}/pay", follow_redirects=False)
     assert pay_resp.status_code == 303
-    assert "Đã xác nhận thu tiền phạt" in unquote(pay_resp.headers["location"])
+    assert "Đã xác nhận thu tiền phạt" in unquote_plus(pay_resp.headers["location"])
 
     db_session.expire_all()
     fine = db_session.query(Fine).filter(Fine.id == fine.id).first()
@@ -217,7 +217,7 @@ def test_regression_fine_payment_and_idempotent_checkout(client, db_session):
 
     # Re-paying the same fine fails cleanly
     pay_again = client.post(f"/fines/{fine.id}/pay", follow_redirects=False)
-    assert "đã được thanh toán" in unquote(pay_again.headers["location"])
+    assert "đã được thanh toán" in unquote_plus(pay_again.headers["location"])
 
     # Idempotency key on checkout prevents creating two loans on double submit
     login_as(client, "TT10")
@@ -251,7 +251,7 @@ def test_regression_offline_return_note_and_date_validation(client, db_session):
         data={"barcode": "CN10-0001", "return_date_str": "2026-03-12", "return_note": "BB-01"},
         follow_redirects=False,
     )
-    assert "không được ở tương lai" in unquote(fut.headers["location"])
+    assert "không được ở tương lai" in unquote_plus(fut.headers["location"])
 
     # Return date before borrow_date rejected
     pre = client.post(
@@ -259,7 +259,7 @@ def test_regression_offline_return_note_and_date_validation(client, db_session):
         data={"barcode": "CN10-0001", "return_date_str": "2026-03-01", "return_note": "BB-01"},
         follow_redirects=False,
     )
-    assert "không được trước ngày mượn" in unquote(pre.headers["location"])
+    assert "không được trước ngày mượn" in unquote_plus(pre.headers["location"])
 
     # Backdated return without return_note rejected
     no_note = client.post(
@@ -267,7 +267,7 @@ def test_regression_offline_return_note_and_date_validation(client, db_session):
         data={"barcode": "CN10-0001", "return_date_str": "2026-03-08", "return_note": ""},
         follow_redirects=False,
     )
-    assert "bắt buộc phải nhập Ghi chú" in unquote(no_note.headers["location"])
+    assert "bắt buộc phải nhập Ghi chú" in unquote_plus(no_note.headers["location"])
 
     # Backdated return with valid return_note succeeds
     ok = client.post(

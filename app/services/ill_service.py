@@ -9,7 +9,7 @@ from typing import Dict, List
 from sqlalchemy.orm import Session, joinedload
 
 from app.clock import get_now
-from app.models import ILLRequest, PartnerLibrary, User
+from app.models import Branch, ILLRequest, PartnerLibrary, User
 from app.services.audit_service import AuditService
 from app.services.exceptions import BusinessError
 
@@ -59,6 +59,11 @@ class ILLService:
             raise BusinessError("Không tìm thấy thư viện đối tác", 404)
         if partner.status != "ACTIVE":
             raise BusinessError("Thư viện đối tác hiện đang Tạm dừng liên kết, không thể tạo yêu cầu mới")
+
+        # COR-5: Kiểm tra chi nhánh nhận tồn tại trước khi tạo ILLRequest
+        branch = db.query(Branch).filter(Branch.code == branch_code).first()
+        if not branch:
+            raise BusinessError(f"Chi nhánh nhận '{branch_code}' không tồn tại", 404)
 
         now = get_now()
         req = ILLRequest(

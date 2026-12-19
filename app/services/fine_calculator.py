@@ -29,16 +29,16 @@ class FineCalculator:
         )
 
     @staticmethod
-    def get_unpaid_fines(db: Session, limit: int = 30) -> List[Fine]:
-        """Lấy danh sách các khoản phạt tiền chưa thanh toán để hiển thị tại quầy Thủ thư."""
-        return (
+    def get_unpaid_fines(db: Session, limit: int = 30, branch_code: str | None = None) -> List[Fine]:
+        """Lấy danh sách các khoản phạt tiền chưa thanh toán (COR-4: lọc theo chi nhánh khi truyền branch_code)."""
+        q = (
             db.query(Fine)
             .options(joinedload(Fine.user), joinedload(Fine.loan).joinedload(Loan.copy).joinedload(Copy.book))
             .filter(Fine.paid == False)
-            .order_by(Fine.created_at.desc())
-            .limit(limit)
-            .all()
         )
+        if branch_code:
+            q = q.join(Loan, Fine.loan_id == Loan.id).filter(Loan.return_branch_code == branch_code)
+        return q.order_by(Fine.created_at.desc()).limit(limit).all()
 
     @staticmethod
     def calculate(
@@ -113,9 +113,20 @@ class FineCalculator:
         if actor.role not in ("LIBRARIAN", "ACCOUNTANT", "ADMIN"):
             raise BusinessError("Bạn không có quyền thu tiền phạt", 403)
 
-        fine = db.query(Fine).filter(Fine.id == fine_id).first()
+        fine = db.query(Fine).options(joinedload(Fine.loan)).filter(Fine.id == fine_id).first()
         if not fine:
             raise BusinessError("Không tìm thấy khoản phạt", 404)
+        # COR-4: Thủ thư chỉ được thu khoản phạt phát sinh tại chi nhánh mình
+        if (
+            actor.role == "LIBRARIAN"
+            and fine.loan
+            and fine.loan.return_branch_code
+            and fine.loan.return_branch_code != actor.branch_code
+        ):
+            raise BusinessError(
+                f"Thủ thư chỉ được thu khoản phạt tại chi nhánh {actor.branch_code}",
+                403,
+            )
         if fine.paid:
             raise BusinessError("Khoản phạt này đã được thanh toán trước đó")
 

@@ -9,7 +9,7 @@ Covers:
 - TC-SYS-05: Reservation blocked when all copies are ON_LOAN
 - TC-SYS-06: Cross-branch reservation -> transfer creation -> destination receipt
 """
-from urllib.parse import unquote
+from urllib.parse import unquote_plus
 
 from app.models import AuditLog, Book, Copy, Loan, Reservation, TransferRequest
 from tester.conftest import login_as
@@ -41,10 +41,10 @@ def test_e2e_login_and_logout(client):
     assert loans_page.status_code == 200
     assert "SV01" in loans_page.text
 
-    # Logout clears session cookie and redirects to /login
-    logout_resp = client.get("/logout", follow_redirects=False)
+    # Logout clears session cookie and redirects to /login (POST /logout against CSRF)
+    logout_resp = client.post("/logout", follow_redirects=False)
     assert logout_resp.status_code == 303
-    assert logout_resp.headers["location"] == "/login"
+    assert logout_resp.headers["location"].startswith("/login")
 
     # Protected route returns 401 after logout
     after_logout = client.get("/my-loans", headers={"Accept": "application/json"})
@@ -53,6 +53,7 @@ def test_e2e_login_and_logout(client):
 
 def test_e2e_search_books_accentless_isbn_and_branch(client, db_session):
     """TC-SYS-02: Verify accent-insensitive search, dashless ISBN search, branch filter, and book detail."""
+    login_as(client, "SV01")
     # Accent-insensitive Vietnamese search
     r1 = client.get("/books", params={"q": "lap trinh"})
     assert r1.status_code == 200
@@ -110,7 +111,7 @@ def test_e2e_borrow_and_return_via_desk(client, db_session):
     )
     assert dup_resp.status_code == 303
     assert "err=" in dup_resp.headers["location"]
-    assert "đang được mượn" in unquote(dup_resp.headers["location"])
+    assert "đang được mượn" in unquote_plus(dup_resp.headers["location"])
 
     # Student SV01 sees the borrowed book on /my-loans
     login_as(client, "SV01")
@@ -172,7 +173,7 @@ def test_e2e_reserve_same_branch_and_fulfill(client, db_session):
     )
     assert blocked.status_code == 303
     assert "err=" in blocked.headers["location"]
-    assert "giữ chỗ" in unquote(blocked.headers["location"])
+    assert "giữ chỗ" in unquote_plus(blocked.headers["location"])
 
     # TT10 checks out the HELD copy to SV02 -> succeeds & reservation becomes FULFILLED
     ok = client.post(
@@ -221,7 +222,7 @@ def test_e2e_reserve_blocked_when_no_available_copies(client, db_session):
     )
     assert reserve_resp.status_code == 303
     assert "err=" in reserve_resp.headers["location"]
-    assert "không có bản Khả dụng" in unquote(reserve_resp.headers["location"])
+    assert "không có bản Khả dụng" in unquote_plus(reserve_resp.headers["location"])
 
 
 def test_e2e_cross_branch_reserve_transfer_and_receive(client, db_session):
