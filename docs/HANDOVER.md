@@ -6,6 +6,15 @@ Tài liệu này hướng dẫn các thành viên **Dev, Tester, PM** sau khi **
 
 ## 0. Quy trình bắt buộc cho người tiếp nhận sau khi `git clone`
 
+```mermaid
+flowchart LR
+    C["git clone & python run.py"] --> CG["codegraph init -y .<br/>codegraph status / cycles"]
+    CG --> T["Chạy pytest tester -v<br/>(T0.1: đồng bộ 22/22)"]
+    T --> FIX["Vá COR-1..COR-5 (T0.2)<br/>& StrEnum (T0.3)"]
+    FIX --> V2["Nâng cấp v2.0 tuần tự<br/>T1.1 -> T9.4 (AI_DEV_TASKS.md)"]
+    V2 --> PR["Gate: cycles == 0 + pytest xanh<br/>+ docs/TEST_REPORT.md -> Push"]
+```
+
 ```bash
 # 1. Clone repo về máy và chạy thử ứng dụng
 git clone https://github.com/DylanHuynh04/LibrarySystem.git

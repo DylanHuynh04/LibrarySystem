@@ -415,3 +415,157 @@ stateDiagram-v2
     RETURNED --> SENT_BACK : Gửi trả lại đối tác
 ```
 
+---
+
+## 5. Thiết kế Mở rộng Cơ sở dữ liệu v2.0 (E-book, Thông báo, Auth, AI PoLP & Migration)
+
+> Phần này đồng bộ với [docs/ADVANCED_SYSTEM_DESIGN.md](ADVANCED_SYSTEM_DESIGN.md) (`T1.5`, `T2.2`, `T5.1`, `T6.1`, `T8.1`, `T8.2`) để đội DEV triển khai bằng **Alembic** trên **PostgreSQL + `pgvector`**.
+
+### 5.1 Sơ đồ ERD Bổ sung cho v2.0
+
+```mermaid
+erDiagram
+    books {
+        int id PK
+        string isbn UK
+        string title
+    }
+    users {
+        int id PK
+        string user_code UK
+        string preferred_language "vi | en"
+    }
+    partner_libraries {
+        string code PK
+        string status "ACTIVE | PAUSED"
+    }
+    ebooks {
+        int id PK
+        int book_id FK "nullable"
+        string source_partner_code FK "nullable"
+        string blob_object_key
+        int total_licenses
+        int available_licenses
+        string format "PDF | EPUB"
+    }
+    ebook_loans {
+        int id PK
+        int ebook_id FK
+        int user_id FK
+        datetime borrowed_at
+        datetime due_at "24/7"
+        int renew_count "SV<=1, GV<=2"
+        string status "ACTIVE | RETURNED | RECLAIMED"
+    }
+    ebook_holds {
+        int id PK
+        int ebook_id FK
+        int user_id FK
+        datetime created_at
+        datetime offer_expires_at "+24h"
+        string status "WAITING | OFFERED | FULFILLED | EXPIRED"
+    }
+    partner_sync_logs {
+        int id PK
+        string partner_code FK
+        int reported_licenses
+        int local_licenses
+        string sync_status "OK | DRIFT | ERROR"
+        datetime synced_at
+    }
+    notifications {
+        int id PK
+        int user_id FK
+        string channel "IN_APP | EMAIL | SMS"
+        string title_i18n_key
+        jsonb payload_json
+        boolean is_read
+        datetime created_at
+    }
+    notification_preferences {
+        int id PK
+        int user_id FK "UNIQUE"
+        boolean email_enabled
+        boolean sms_enabled
+        boolean in_app_enabled
+        int remind_due_days
+    }
+    notification_outbox {
+        int id PK
+        string event_type
+        jsonb payload_json
+        string status "PENDING | SENT | DLQ"
+        int retry_count
+        datetime next_retry_at
+    }
+    refresh_tokens {
+        int id PK
+        int user_id FK
+        string token_hash UK
+        datetime expires_at
+        boolean revoked
+    }
+    public_knowledge_chunks {
+        int id PK
+        string source_type "README | HELP | POLICY | BOOK | EBOOK"
+        string source_ref
+        int ebook_id FK "nullable"
+        text content
+        vector_1536 embedding
+    }
+
+    books ||--o{ ebooks : "digital_edition"
+    partner_libraries ||--o{ ebooks : "provides"
+    partner_libraries ||--o{ partner_sync_logs : "logged_in"
+    ebooks ||--o{ ebook_loans : "lent_as"
+    ebooks ||--o{ ebook_holds : "queued_for"
+    ebooks ||--o{ public_knowledge_chunks : "indexed_chunks"
+    users ||--o{ ebook_loans : "reads"
+    users ||--o{ ebook_holds : "waits_for"
+    users ||--o{ notifications : "receives"
+    users ||--o| notification_preferences : "configures"
+    users ||--o{ refresh_tokens : "authenticates"
+```
+
+### 5.2 Phân quyền CSDL & Cô lập Đặc quyền Ít nhất (`ai_readonly_role` — PoLP)
+
+```mermaid
+flowchart TB
+    subgraph APP_CONN["app_rw_role (Backend Use Cases)"]
+        R_APP["SELECT / INSERT / UPDATE<br/>(KHÔNG DROP/ALTER ở runtime)"]
+    end
+
+    subgraph AI_CONN["ai_readonly_role (AI Gateway — T8.2)"]
+        R_AI["CHỈ SELECT trên VIEW & RAG public"]
+    end
+
+    subgraph PUBLIC_VIEWS["Public Read-Only Views & Vector Table"]
+        V1["v_public_books_catalog"]
+        V2["v_public_branches"]
+        V3["v_public_policies"]
+        V4[("public_knowledge_chunks")]
+    end
+
+    subgraph PRIVATE_TABLES["Sensitive Tables (DENY ALL với AI)"]
+        P1["users (password_hash, email, SĐT)"]
+        P2["loans | reservations | fines"]
+        P3["audit_logs | refresh_tokens"]
+        P4["notification_outbox | ebook_loans"]
+    end
+
+    R_APP --> PUBLIC_VIEWS & PRIVATE_TABLES
+    R_AI -->|"SELECT ONLY"| PUBLIC_VIEWS
+    R_AI -.->|"PERMISSION DENIED"| PRIVATE_TABLES
+```
+
+### 5.3 Luồng Migration Schema bằng Alembic (Thay `create_all()` ở Production)
+
+```mermaid
+flowchart LR
+    MOD["Cập nhật SQLAlchemy Model"] --> GEN["alembic revision --autogenerate"]
+    GEN --> REV["Review file migration<br/>(Index, Lock, View, Role)"]
+    REV --> TEST["Chạy trên SQLite & PostgreSQL Test"]
+    TEST --> PROD["CI/CD Deploy:<br/>alembic upgrade head"]
+```
+
+

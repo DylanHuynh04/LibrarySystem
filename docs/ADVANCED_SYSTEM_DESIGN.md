@@ -32,11 +32,22 @@ codegraph affected <files> # Tìm các file test bị ảnh hưởng
 - Đảm bảo **Domain Core (`domain/`) không import bất kỳ framework/adapter nào** (FastAPI, SQLAlchemy, Azure SDK, OpenAI/Gemini SDK).
 - Kiểm chứng `codegraph cycles .` luôn bằng **0** khi tách dần các file từ `app/services/` sang `domain/` + `ports/` + `adapters/`.
 
+```mermaid
+flowchart LR
+    INIT["codegraph init / sync"] --> IMPACT["codegraph impact & affected"]
+    IMPACT --> CODE["DEV / AI sửa code<br/>theo đúng biên giới Hexagonal"]
+    CODE --> GATE{"Kiểm tra cổng kiến trúc<br/>codegraph cycles == 0?<br/>import-linter pass?"}
+    GATE -->|"Fail (Vi phạm / Vòng lặp)"| CODE
+    GATE -->|"Pass"| PR["Mở PR / GitHub Actions CI"]
+```
+
 ---
 
 ## 1. Kiến trúc Hexagonal (Ports & Adapters) — Ready for Azure Cloud
 
-### 1.1 Sơ đồ Kiến trúc Hexagonal tổng thể
+### 1.1 Sơ đồ Kiến trúc Hexagonal tổng thể (Dependency Inversion)
+
+> **Quy tắc mũi tên phụ thuộc:** Mọi adapter (`inbound` lẫn `outbound`) đều **phụ thuộc ngược vào `ports/` và `core/`** — lõi `domain/` tuyệt đối không import FastAPI, SQLAlchemy, Azure SDK hay LLM SDK.
 
 ```mermaid
 flowchart TB
@@ -54,9 +65,9 @@ flowchart TB
         OUT_PORTS["Outbound Ports (abc.ABC / typing.Protocol)<br/>BookRepoPort | CopyRepoPort | LoanRepoPort | UserRepoPort<br/>PolicyRepoPort | HolidayRepoPort | AuditLogPort | ClockPort<br/>AuthProviderPort | NotificationPort | ObjectStoragePort<br/>VectorSearchPort | LLMProviderPort | PartnerLibraryPort | RateLimiterPort"]
     end
 
-    subgraph DRIVEN["Driven Adapters (Outbound - Hạ tầng & Cloud)"]
+    subgraph DRIVEN["Driven Adapters (Outbound - Implement Outbound Ports)"]
         PG["SQLAlchemy Adapter<br/>PostgreSQL (Azure) / SQLite (Local Dev)"]
-        REDIS["Redis Adapter<br/>Rate Limiter | Cache | Session/Lock"]
+        REDIS["Redis Adapter<br/>Rate Limiter | Cache | Token Quota"]
         OIDC["OAuth2 / OIDC Adapter<br/>Microsoft Entra ID / Google / University SSO"]
         NOTIFY["Notification Adapters<br/>Azure Email/SMTP | SMS Gateway | In-App/Web Push"]
         BLOB["Object Storage Adapter<br/>Azure Blob Storage (E-book DRM/PDF, Cover Images)"]
@@ -68,7 +79,7 @@ flowchart TB
     REST & CRON --> IN_PORTS
     IN_PORTS --> APP_SVC --> DOMAIN
     APP_SVC --> OUT_PORTS
-    OUT_PORTS --> PG & REDIS & OIDC & NOTIFY & BLOB & SEARCH & ABC_API
+    PG & REDIS & OIDC & NOTIFY & BLOB & SEARCH & ABC_API -.->|"implements"| OUT_PORTS
 ```
 
 ### 1.2 Cấu trúc thư mục đích (Backend + Frontend tách bạch)
@@ -153,23 +164,60 @@ LibrarySystem/
 | `app/routers/*.py` | `adapters/inbound/http/` | Trả JSON REST `/api/v1/*` chuẩn OpenAPI |
 | `app/templates/*.html` | `frontend/src/features/` | Chuyển sang React + TypeScript + `impeccable` |
 
+```mermaid
+flowchart LR
+    subgraph V1["v1.0 Hiện tại (app/)"]
+        V1_T["app/templates/*.html"]
+        V1_R["app/routers/*.py"]
+        V1_S["app/services/*.py<br/>(Rules + Orchestration)"]
+        V1_M["app/models/*.py"]
+        V1_C["app/clock.py & config.py"]
+    end
+
+    subgraph V2["v2.0 Đích (Hexagonal)"]
+        V2_FE["frontend/src/features/<br/>(React + impeccable + i18n)"]
+        V2_IN["adapters/inbound/http/<br/>(REST /api/v1/*)"]
+        V2_APP["application/use_cases/"]
+        V2_DOM["domain/rules & entities"]
+        V2_OUT["adapters/outbound/<br/>(persistence, auth, cache, ai, blob)"]
+    end
+
+    V1_T --> V2_FE
+    V1_R --> V2_IN
+    V1_S --> V2_APP & V2_DOM
+    V1_M --> V2_OUT
+    V1_C --> V2_OUT
+```
+
 ---
 
 ## 2. Triển khai Azure Cloud qua Git (CI/CD Architecture)
 
 ```mermaid
-flowchart LR
-    DEV["Dev / AI Agent"] -->|"git push main / PR"| GH["GitHub Repository"]
-    GH -->|"GitHub Actions CI"| CI["ruff + mypy + codegraph cycles<br/>pytest (unit/contract/integration)<br/>npm run build + a11y audit"]
-    CI -->|"Build & Push Image"| ACR["Azure Container Registry (ACR)"]
-    ACR -->|"OIDC Federated Deploy"| ACA_BE["Azure Container Apps<br/>(FastAPI Backend + Worker)"]
-    GH -->|"Static Deploy"| SWA["Azure Static Web Apps<br/>(React PWA Frontend)"]
-    ACA_BE --> PG[("Azure Database for PostgreSQL<br/>Flexible Server + pgvector")]
-    ACA_BE --> RED[("Azure Cache for Redis")]
-    ACA_BE --> BLOB[("Azure Blob Storage<br/>(E-books / Covers)")]
-    ACA_BE --> KV["Azure Key Vault<br/>(Secrets / LLM Keys / OIDC)"]
-    ACA_BE --> ACS["Azure Communication Services<br/>(Email & SMS)"]
-    ACA_BE --> MON["Azure Monitor & App Insights<br/>(Logs, Traces, Alerts)"]
+flowchart TB
+    subgraph CICD["Control & CI/CD Plane (GitHub)"]
+        DEV["Dev / AI Agent"] -->|"git push / PR"| GH["GitHub Repository"]
+        GH --> CI["GitHub Actions CI<br/>ruff | mypy | codegraph cycles == 0<br/>pytest | npm build | a11y audit"]
+        CI -->|"Build & Push"| ACR["Azure Container Registry (ACR)"]
+        CI -->|"OIDC Federated Deploy"| SWA["Azure Static Web Apps<br/>(React PWA + EN/VI)"]
+    end
+
+    subgraph AZ["Azure Cloud Runtime Plane (Managed Identity — Zero Hardcoded Secret)"]
+        ACR --> ACA_BE["Azure Container Apps<br/>(FastAPI /api/v1/*)"]
+        ACR --> ACA_WK["Azure Container Apps Job/Worker<br/>(Outbox | Reclaim | Sync | Forecast)"]
+        KV["Azure Key Vault<br/>(OIDC | LLM Keys | Secrets)"]
+        PG[("PostgreSQL Flexible Server<br/>+ pgvector + AI Read-Only Views")]
+        RED[("Azure Cache for Redis<br/>(Rate Limit | AI Quota | Locks)")]
+        BLOB[("Azure Blob Storage<br/>(Private E-books / Covers)")]
+        ACS["Azure Communication Services<br/>(Email & SMS)"]
+        AIAPI["Azure OpenAI / Gemini API<br/>(Scoped Key, PoLP)"]
+        MON["Azure Monitor & App Insights<br/>(OpenTelemetry Logs/Traces/Alerts)"]
+    end
+
+    SWA -->|"HTTPS + Access Token"| ACA_BE
+    ACA_BE & ACA_WK --> PG & RED & BLOB & KV & MON
+    ACA_BE --> AIAPI
+    ACA_WK --> ACS
 ```
 
 **Nguyên tắc Ready-to-Deploy Azure:**
@@ -201,7 +249,31 @@ Dự án sử dụng **[pbakaus/impeccable](https://github.com/pbakaus/impeccabl
   - Lưới rộng thoáng, phân cách bằng đường kẻ mảnh `1px` (`#E5E0D5`) thay vì đổ bóng dày.
   - Đầy đủ chế độ sáng/tối dịu mắt (Light Paper / Evening Reading) và hỗ trợ Responsive cho điện thoại khi quét mã vạch.
 
-### 3.2 Quy trình áp dụng các lệnh `impeccable` trong toàn bộ dự án
+### 3.2 Quy trình & Kiến trúc Frontend áp dụng `impeccable`
+
+```mermaid
+flowchart LR
+    subgraph TOKENS["Design System (National Library)"]
+        T1["Palette: #FAF8F4 / #1B3B5F / #9E7B3B"]
+        T2["Fonts: Newsreader / Be Vietnam Pro / JetBrains Mono"]
+        T3["i18n: vi.json & en.json (react-i18next)"]
+    end
+
+    subgraph WORKFLOW["Impeccable Workflow"]
+        W1["/init & /document<br/>PRODUCT.md + DESIGN.md"] --> W2["/extract<br/>CSS Variables & Primitives"]
+        W2 --> W3["/shape & /typeset & /layout<br/>Feature Screens"]
+        W3 --> W4["/critique & /audit<br/>WCAG 2.1 AA"]
+        W4 --> W5["/harden & /adapt & /polish<br/>i18n overflow & Mobile"]
+    end
+
+    subgraph FEATURES["React Feature Modules (frontend/src/features/)"]
+        F1["auth | catalog | ebooks | reader"]
+        F2["scanner | desk | analytics | assistant | admin"]
+    end
+
+    TOKENS --> WORKFLOW --> FEATURES
+```
+
 ```bash
 # Cài đặt impeccable vào workspace
 npx impeccable install
@@ -240,6 +312,26 @@ sequenceDiagram
 ```
 
 ### 4.2 Ma trận phạm vi & kiểm soát truy cập (AuthN / AuthZ Matrix)
+
+```mermaid
+flowchart TD
+    REQ["HTTP Request"] --> PUB{"Route public?<br/>(/health/*, /login, /help, /api/v1/auth/*)"}
+    PUB -->|"Có"| ALLOW_PUB["Cho phép (Rate Limit)"]
+    PUB -->|"Không"| MODE{"AUTH_MODE"}
+    MODE -->|"oidc (Production)"| OIDC_V["Verify Access Token + Refresh Cookie"]
+    MODE -->|"local (Dev/Test)"| LOC_V["Verify Session/Token + Redis Lockout (5 sai -> 429)"]
+    OIDC_V & LOC_V -->|"Invalid"| E401["401 Unauthorized"]
+    OIDC_V & LOC_V -->|"Valid"| CSRF{"Method ghi dữ liệu?<br/>(POST/PUT/PATCH/DELETE)"}
+    CSRF -->|"Thiếu/Sai CSRF"| E403C["403 Forbidden (CSRF)"]
+    CSRF -->|"Hợp lệ / GET"| RBAC{"Kiểm tra RBAC + ABAC"}
+    RBAC -->|"STUDENT/LECTURER"| IDOR["user_id == current_user.id"]
+    RBAC -->|"LIBRARIAN"| BR["resource.branch_code == current_user.branch_code"]
+    RBAC -->|"INVENTORY/ACCOUNTANT"| SCOPE["Đúng domain nghiệp vụ (Kho / Phạt)"]
+    RBAC -->|"ADMIN"| ADM["Toàn quyền + AuditLog"]
+    IDOR & BR & SCOPE & ADM -->|"Đạt"| UC["Thực thi Application Use Case"]
+    IDOR & BR & SCOPE & ADM -->|"Vi phạm"| E403["403 Forbidden + AuditLog"]
+```
+
 - **Public (chưa đăng nhập):** `/health/live`, `/health/ready`, `/login`, `/help` (Help Guide), `/api/v1/auth/*` (callback/refresh).
 - **Authenticated (bắt buộc đăng nhập):** Mọi route còn lại (`/books`, `/ebooks`, `/my-loans`, `/branches`, `/scanner`, `/assistant`...).
 - **Role-Based + Branch-Scoped (RBAC + ABAC):**
@@ -256,6 +348,17 @@ sequenceDiagram
 
 ## 5. Hệ thống Thông báo Đa kênh (Email, SMS & Tài khoản trường)
 
+```mermaid
+flowchart LR
+    UC["Use Case<br/>(Checkout / Return / Hold / E-book / ILL)"] -->|"Cùng 1 DB Transaction"| OUTBOX[("notification_outbox<br/>(Outbox Pattern)")]
+    OUTBOX -->|"Poll / Trigger"| WK["Notification Relay Worker<br/>(Exponential Backoff + DLQ)"]
+    WK --> PREF[("notification_preferences<br/>& locale (vi/en)")]
+    PREF --> C1["InAppNotificationAdapter<br/>(DB notifications + Web Push)"]
+    PREF --> C2["EmailAdapter<br/>(Azure Comm Services / SMTP)"]
+    PREF --> C3["SMSAdapter<br/>(Twilio / ACS / Mock Dev)"]
+    WK -.->|"Vượt số lần retry"| DLQ[("Dead-Letter Queue<br/>+ Alert Admin")]
+```
+
 - **Kiến trúc Event-Driven (Outbound `NotificationPort`):** Use case phát sự kiện miền (`DomainEvent`: `HoldReadyEvent`, `HoldExpiringSoonEvent`, `LoanDueSoonEvent`, `LoanOverdueEvent`, `FineCreatedEvent`, `TransferArrivedEvent`, `EbookTurnArrivedEvent`, `ILLStatusChangedEvent`, `SecurityLoginAlertEvent`).
 - **3 kênh gửi song song qua Adapters:**
   1. **Tài khoản trường (In-App Notification Center + Web Push):** Bảng `notifications` (`user_id`, `channel`, `title_i18n_key`, `payload_json`, `is_read`, `created_at`), badge chưa đọc realtime trên header.
@@ -266,6 +369,18 @@ sequenceDiagram
 ---
 
 ## 6. Trải nghiệm Di động (PWA) & Quét Mã vạch bằng Camera Điện thoại
+
+```mermaid
+flowchart TB
+    PWA["PWA (manifest.json + Service Worker)"] --> CAM["Camera Scanner<br/>(@zxing/browser / html5-qrcode / BarcodeDetector)"]
+    CAM --> ROLE{"Vai trò người dùng"}
+    ROLE -->|"Bạn đọc"| R1["Quét mã sách trên kệ<br/>-> Trạng thái, chi nhánh khác,<br/>Đặt giữ chỗ / Hỏi AI"]
+    ROLE -->|"Thủ thư"| L1["Quét QR động bạn đọc (60s HMAC/TOTP)<br/>+ Quét mã vạch sách"]
+    L1 --> NET{"Có kết nối mạng?"}
+    NET -->|"Online"| API["POST /api/v1/desk/*<br/>(Checkout / Return / Inventory)"]
+    NET -->|"Offline (T10.3)"| IDB[("IndexedDB Queue<br/>(Biên bản giấy + sync tự động)")]
+    API --> FB["Phản hồi rung / âm thanh"]
+```
 
 - **Progressive Web App (PWA):** `manifest.json`, biểu tượng ứng dụng, cài đặt thẳng lên màn hình chính iOS/Android không cần App Store riêng.
 - **Quét mã vạch / QR bằng camera điện thoại:**
@@ -295,9 +410,67 @@ Tích hợp đầy đủ quy tắc chính thức **Lab 2** từ [Bốn cuốn s�
 - **Lưu trữ an toàn:** File PDF/EPUB lưu trên **Azure Blob Storage** (private container), trình đọc web dùng **Signed URL ngắn hạn (5–15 phút)** + watermark mã bạn đọc (chống phát tán trái phép).
 - **Đồng bộ thư viện đối tác ĐH ABC (mỗi 15 phút):** Nếu mất kết nối (Circuit Breaker mở) → chặn mượn mới e-book ĐH ABC với thông báo *"Tạm thời không thể mượn, vui lòng thử lại sau"*, **nhưng người đang mượn vẫn đọc tiếp bình thường**; khi kết nối lại mà lệch số license thì ghi `AuditLog` để Admin kiểm tra (không tự thu hồi quyền đang đọc).
 
+### 7.1 Máy Trạng thái E-book & Hàng đợi 24 giờ (Lab 2)
+
+```mermaid
+stateDiagram-v2
+    [*] --> AVAILABLE : Còn license (> 0)
+    AVAILABLE --> LOANED : Mượn (SV 7d / GV 14d, 24/7)
+    LOANED --> LOANED : Gia hạn (SV 1 lần / GV 2 lần, không có người chờ)
+    LOANED --> RETURNED : Trả sớm hoặc hết hạn tự thu hồi 24/7
+    RETURNED --> RESERVED_24H : Có người đầu hàng đợi FIFO
+    RETURNED --> AVAILABLE : Hàng đợi rỗng
+    RESERVED_24H --> LOANED : Người chờ xác nhận trong 24h
+    RESERVED_24H --> RESERVED_24H : Quá 24h -> chuyển người kế tiếp
+    RESERVED_24H --> AVAILABLE : Hết hàng đợi
+```
+
+### 7.2 Kiểm soát Đồng thời (1 License / 2 Người mượn)
+
+```mermaid
+sequenceDiagram
+    actor U1 as Sinh viên A
+    actor U2 as Sinh viên B
+    participant API as EbookUseCase
+    participant DB as PostgreSQL (Row Lock)
+
+    par Đồng thời
+        U1->>API: POST /api/v1/ebooks/{id}/borrow
+        U2->>API: POST /api/v1/ebooks/{id}/borrow
+    end
+    API->>DB: UPDATE ebooks SET available_licenses = available_licenses - 1 WHERE id=? AND available_licenses > 0
+    DB-->>API: Row count = 1 (Sinh viên A thắng)
+    API-->>U1: 201 Created + Signed URL (5-15m)
+    API->>DB: UPDATE ebooks ... WHERE id=? AND available_licenses > 0
+    DB-->>API: Row count = 0 (Hết license)
+    API-->>U2: 409 Conflict -> Gợi ý xếp hàng FIFO 24h
+```
+
+### 7.3 Đồng bộ ĐH ABC mỗi 15 phút & Circuit Breaker
+
+```mermaid
+flowchart TD
+    SYNC["Timer Job (mỗi 15 phút)"] --> CALL["Gọi API ĐH ABC (Circuit Breaker)"]
+    CALL -->|"Thành công"| DIFF{"Lệch số license?"}
+    DIFF -->|"Không"| OK["Cập nhật available_licenses"]
+    DIFF -->|"Có"| AUD["Ghi AuditLog cảnh báo Admin<br/>(KHÔNG tự thu hồi người đang đọc)"]
+    CALL -->|"Lỗi / Timeout"| OPEN["Mở Circuit Breaker"]
+    OPEN --> NEW["Chặn mượn mới e-book ĐH ABC<br/>(Tạm thời không thể mượn...)"]
+    OPEN --> OLD["Người đang mượn VẪN ĐỌC bình thường"]
+```
+
 ---
 
 ## 8. Bảng điều khiển Phân tích & Dự báo Nhu cầu (Analytics & Demand Forecasting)
+
+```mermaid
+flowchart LR
+    SRC["Operational Data<br/>(loans, reservations, fines,<br/>ebook_loans, zero-result logs)"] --> AGG["Analytics Aggregator<br/>(Turnover | Peak Heatmap |<br/>Hot/Cold | E-book vs Paper)"]
+    AGG --> FC["Forecast Adapter<br/>P1: WMA + Seasonal Index<br/>P2: Prophet / SARIMAX"]
+    FC --> PRES["Prescriptive Engine<br/>(Đề xuất chuyển CNNB -> CN10<br/>hoặc mua thêm / mở license)"]
+    AGG & PRES --> UI["React Dashboard (Recharts)<br/>Phân quyền Admin/Kho/Kế toán/TT"]
+    UI --> EXP["Export PDF / CSV / Excel"]
+```
 
 - **Phân tích vận hành (Realtime & Historical):**
   - Tỷ lệ quay vòng sách (turnover rate) theo đầu sách, thể loại, chi nhánh (`CN10`, `CN03`, `CNNB`).
@@ -315,6 +488,15 @@ Tích hợp đầy đủ quy tắc chính thức **Lab 2** từ [Bốn cuốn s�
 ## 9. Tìm kiếm Ngữ nghĩa & Trợ lý Đọc AI với Đặc quyền Ít nhất (PoLP)
 
 ### 9.1 Tìm kiếm Ngữ nghĩa (Hybrid Search)
+
+```mermaid
+flowchart LR
+    Q["Truy vấn người dùng<br/>(tự nhiên hoặc ISBN)"] --> KW["Keyword / BM25<br/>(cột *_norm có index)"]
+    Q --> VEC["Embedding Model<br/>-> pgvector / Azure AI Search"]
+    KW & VEC --> RRF["Reciprocal Rank Fusion (RRF)<br/>+ Lọc chi nhánh / định dạng"]
+    RRF --> RES["Kết quả xếp hạng (< 1.5s)<br/>Sách giấy + E-book"]
+```
+
 - Kết hợp **Keyword/BM25** (giữ ưu điểm tìm chính xác ISBN & tiếng Việt không dấu `*_norm`) + **Vector Semantic Search** (`pgvector` trên PostgreSQL hoặc `Azure AI Search`).
 - Hiểu ý định tự nhiên của người đọc: *"tìm sách học máy cho người mới bắt đầu có ví dụ Python"* → trả về các sách liên quan dù tiêu đề không khớp nguyên văn từ khóa.
 - Hỗ trợ **Reciprocal Rank Fusion (RRF)** trộn điểm từ khóa + điểm vector và lọc kết quả theo chi nhánh / trạng thái / định dạng (sách giấy / e-book).
@@ -324,12 +506,27 @@ Tích hợp đầy đủ quy tắc chính thức **Lab 2** từ [Bốn cuốn s�
 > **Yêu cầu cốt lõi của dự án:** Trợ lý đọc AI **chỉ có quyền đọc tối thiểu** để giải đáp người đọc (hướng dẫn sử dụng ở mức `README`/Help Guide, thông tin thư mục công khai, chính sách mượn công khai, và đoạn trích e-book mà chính người đọc đang có quyền truy cập). **TUYỆT ĐỐI KHÔNG** để AI tiếp cận dữ liệu nhạy cảm hoặc thực hiện thao tác ghi/thay đổi CSDL.
 
 ```mermaid
-flowchart LR
-    U["Người đọc<br/>(Đã đăng nhập)"] -->|"Câu hỏi"| GW["AI Gateway (FastAPI)<br/>Auth + Rate Limit + PII Redact<br/>Prompt-Injection Guard"]
-    GW -->|"Read-only Query"| RO_RAG[("RAG Knowledge Store (READ-ONLY)<br/>1. README / Help Guide công khai<br/>2. Chính sách công khai (bảng tóm tắt)<br/>3. Metadata sách công khai (title, author, ISBN, chi nhánh)<br/>4. Chunks e-book người dùng có quyền đọc")]
-    GW -.->|"CHẶN CỨNG (DENY ALL)"| DENY["KHÔNG ĐƯỢC TRUY CẬP:<br/>- users / password_hash / email / SĐT<br/>- loans / reservations / fines của người khác<br/>- audit_logs / secret keys / env vars<br/>- Quyền INSERT / UPDATE / DELETE / SQL tự do"]
-    RO_RAG -->|"Ngữ cảnh tối thiểu"| LLM["LLM API Adapter<br/>(Azure OpenAI / Gemini API)<br/>Key lưu Azure Key Vault, Scope giới hạn"]
-    LLM -->|"Trả lời + Trích dẫn nguồn [1][2]"| OUT["Kiểm duyệt đầu ra (Output Filter)<br/>+ Log metadata ẩn PII -> Người đọc"]
+flowchart TB
+    U["Người đọc (Đã đăng nhập)"] -->|"Câu hỏi"| GW["AI Gateway (FastAPI)<br/>Auth + Redis Token Quota +<br/>PII Redact + Prompt-Injection Guard"]
+
+    subgraph ALLOW["ALLOW — Least Privilege (ai_readonly_role: SELECT ONLY)"]
+        V1["v_public_books_catalog<br/>(title, author, ISBN, chi nhánh)"]
+        V2["v_public_branches & v_public_policies"]
+        V3[("public_knowledge_chunks<br/>(README, Help Guide, FAQ,<br/>chunks e-book user có quyền đọc)")]
+    end
+
+    subgraph DENY["DENY ALL — Bị chặn cứng ở DB & Tool Layer"]
+        D1["users / password_hash / email / SĐT"]
+        D2["loans / reservations / fines người khác"]
+        D3["audit_logs / refresh_tokens / env / secrets"]
+        D4["INSERT / UPDATE / DELETE / SQL tự do<br/>Function Calling ghi dữ liệu"]
+    end
+
+    GW -->|"Read-only Query"| ALLOW
+    GW -.->|"PERMISSION DENIED"| DENY
+    ALLOW -->|"Ngữ cảnh tối thiểu"| LLM["LLM API Adapter<br/>(Azure OpenAI / Gemini API — Key Vault)"]
+    LLM -->|"Trả lời + [Nguồn: ...]"| FIL["Output Filter + Safe Metadata Log<br/>(role, latency, tokens, source_ids)"]
+    FIL --> U
 ```
 
 **Checklist bắt buộc cho Trợ lý Đọc AI (PoLP Hardening):**
@@ -343,6 +540,14 @@ flowchart LR
 ---
 
 ## 10. Đa ngôn ngữ Anh – Việt (i18n EN/VI)
+
+```mermaid
+flowchart LR
+    TOGGLE["Header Toggle (VI | EN)<br/>(Mọi trang, kể cả /login, /help)"] --> STORE["localStorage +<br/>user.preferred_language"]
+    STORE --> FE["react-i18next<br/>(locales/vi.json | en.json)"]
+    FE -->|"Header: Accept-Language: vi|en"| BE["FastAPI ProblemDetails<br/>error_code -> Dịch message"]
+    FE --> FMT["Locale Formatter<br/>VI: dd/mm/yyyy | 200.000 ₫<br/>EN: YYYY-MM-DD | 200,000 VND"]
+```
 
 - **Frontend (`react-i18next`):**
   - Nút chuyển đổi ngôn ngữ **`VI | EN`** đặt cố định ở thanh Header (kể cả trên trang `/login` và `/help`).

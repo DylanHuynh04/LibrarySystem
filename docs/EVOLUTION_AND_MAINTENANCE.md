@@ -99,8 +99,8 @@ As user load, branch count, and institutional integration needs grow, evolve `Li
 
 ```mermaid
 flowchart LR
-    P1["Phase 1: Stabilize Monolith<br/>(Tests, Bug Fixes, Refactoring)"] --> P2["Phase 2: Production & Integration<br/>(Alembic, PostgreSQL, Docker, API v1, SSO)"]
-    P2 --> P3["Phase 3: Selective Re-engineering<br/>(Search Engine, Async Workers, Service Split)"]
+    P1["Phase 1: Stabilize Monolith<br/>(T0.1-T0.3: Tests, COR-1..5, StrEnum)"] --> P2["Phase 2: Hexagonal & Cloud Ready<br/>(T1-T3, T9: Ports, Alembic, Postgres, Docker, OIDC, React)"]
+    P2 --> P3["Phase 3: Advanced Capabilities<br/>(T4-T8, T10: PWA, E-book Lab 2, Notify, Forecast, AI PoLP)"]
 ```
 
 - **Phase 1 — Stabilize the 3-Layer Monolith (Immediate)**:

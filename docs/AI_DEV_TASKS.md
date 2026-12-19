@@ -24,6 +24,122 @@
 
 ---
 
+## Sơ đồ Phụ thuộc Tổng thể các Task (`T0.1` → `T10.7`)
+
+Sơ đồ dưới đây giúp DEV nhìn rõ **đường găng (Critical Path)** và các nhánh có thể triển khai song song:
+
+```mermaid
+flowchart TB
+    subgraph G0["Giai đoạn 0 — Baseline Fix (P0)"]
+        T01["T0.1 Đồng bộ tester (22/22)"]
+        T02["T0.2 Vá COR-1..COR-5"]
+        T03["T0.3 StrEnum & env.example"]
+        T01 --> T02 --> T03
+    end
+
+    subgraph G1["Giai đoạn 1 — Hexagonal Core (P0)"]
+        T11["T1.1 Khung Hexagon + import-linter"]
+        T12["T1.2 Domain Entities & Rules"]
+        T13["T1.3 Outbound Ports (15 ports)"]
+        T14["T1.4 Application Use Cases"]
+        T15["T1.5 SQLAlchemy + Alembic"]
+        T16["T1.6 FastAPI /api/v1 + Health"]
+        T11 --> T12 & T13
+        T12 & T13 --> T14
+        T13 --> T15
+        T14 & T15 --> T16
+    end
+
+    subgraph G2["Giai đoạn 2 — OAuth2/OIDC (P0)"]
+        T21["T2.1 OIDC + PKCE Adapter"]
+        T22["T2.2 Local Mode + Redis + Refresh"]
+        T23["T2.3 RBAC + Branch ABAC + CSRF"]
+    end
+
+    subgraph G3["Giai đoạn 3 — React + impeccable + i18n (P0)"]
+        T31["T3.1 Vite/TS + impeccable init"]
+        T32["T3.2 react-i18next VI/EN"]
+        T33["T3.3 Core UI Screens"]
+        T34["T3.4 critique/audit/harden/polish"]
+        T31 --> T32 --> T33 --> T34
+    end
+
+    subgraph G4["Giai đoạn 4 — Mobile PWA (P1)"]
+        T41["T4.1 Manifest + SW"]
+        T42["T4.2 Camera Barcode Scanner"]
+        T43["T4.3 Dynamic QR 60s"]
+        T41 --> T42
+    end
+
+    subgraph G5["Giai đoạn 5 — E-book Lab 2 (P1)"]
+        T51["T5.1 E-book Migration"]
+        T52["T5.2 Borrow/Renew/Hold 24h"]
+        T53["T5.3 Blob Signed URL + Reader"]
+        T54["T5.4 ĐH ABC Sync + Circuit Breaker"]
+        T55["T5.5 React E-book UI"]
+        T51 --> T52 --> T53 & T54
+        T53 --> T55
+    end
+
+    subgraph G6["Giai đoạn 6 — Email/SMS (P1)"]
+        T61["T6.1 Outbox + Retry Worker"]
+        T62["T6.2 InApp/Email/SMS Adapters"]
+        T63["T6.3 Notification Center UI"]
+        T61 --> T62 --> T63
+    end
+
+    subgraph G7["Giai đoạn 7 — Analytics/Forecast (P2)"]
+        T71["T7.1 Analytics API"]
+        T72["T7.2 WMA/Seasonal/Prophet"]
+        T73["T7.3 Recharts Dashboard + Export"]
+        T71 --> T72 --> T73
+    end
+
+    subgraph G8["Giai đoạn 8 — Semantic + AI PoLP (P1)"]
+        T81["T8.1 Hybrid Search (RRF + pgvector)"]
+        T82["T8.2 ai_readonly_role + Public Views"]
+        T83["T8.3 AI Gateway PoLP + PII Guard"]
+        T84["T8.4 AI Assistant Drawer UI"]
+        T82 --> T83 --> T84
+    end
+
+    subgraph G9["Giai đoạn 9 — Azure Cloud CI/CD (P1)"]
+        T91["T9.1 Docker + compose"]
+        T92["T9.2 Bicep infra/azure"]
+        T93["T9.3 GitHub Actions OIDC"]
+        T94["T9.4 seed_large + OpenTelemetry"]
+        T91 --> T92 --> T93
+    end
+
+    subgraph G10["Giai đoạn 10 — Mở rộng (P3)"]
+        T10["T10.1 Study Room | T10.2 Citation | T10.3 Offline Queue<br/>T10.4 Course Reserves | T10.5 ICS | T10.6 Decree 13 | T10.7 Flashcards"]
+    end
+
+    T02 --> T11
+    T16 --> T21 & T22 & T23 & T33 & T71
+    T13 --> T21 & T61
+    T15 --> T51 & T61 & T81 & T82 & T94
+    T21 --> T33
+    T22 --> T43 & T83
+    T33 --> T41 & T43 & T55 & T63 & T73 & T84 & T91
+    T51 --> T81
+    T52 --> T71
+    T93 --> G10
+```
+
+### Quy trình Thực thi Chuẩn cho mỗi Prompt (1 Prompt = 1 Task)
+
+```mermaid
+flowchart LR
+    P1["1. Chọn 1 Task ID<br/>(vd: T1.1)"] --> P2["2. codegraph sync .<br/>+ codegraph impact"]
+    P2 --> P3["3. Code trong phạm vi<br/>1 task (tuân thủ DoD)"]
+    P3 --> P4{"4. Cổng Kiểm tra<br/>cycles == 0?<br/>tests xanh?<br/>impeccable / PoLP OK?"}
+    P4 -->|"Fail"| P3
+    P4 -->|"Pass"| P5["5. Tick [x] checklist<br/>& git commit"]
+```
+
+---
+
 ## Giai đoạn 0 — Ổn định nền hiện tại (Baseline Fix — P0)
 
 | ID | Task | File / Khu vực liên quan | Tiêu chí hoàn thành (DoD) | Trạng thái |

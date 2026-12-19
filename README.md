@@ -7,44 +7,91 @@ Hệ thống quản lý thư viện dùng chung cho **3 chi nhánh** (`CN10` Qu�
 
 ---
 
-## 1. Kiến trúc Hệ thống (3-Layer Architecture - Strict `ARC-01`)
+## 1. Kiến trúc Hệ thống
 
-Nguyên tắc bắt buộc: **Presentation Layer chỉ gọi Business Logic Layer**, tuyệt đối không gọi `db.query(...)` trực tiếp ở Router.
+Tài liệu dự án mô tả **2 thế hệ kiến trúc** rõ ràng để đội DEV vừa nắm chính xác code hiện tại (`v1.0`), vừa có bản vẽ đích để phát triển nâng cấp (`v2.0`).
+
+### 1.1 Kiến trúc v1.0 Hiện tại (3-Layer Architecture - Strict `ARC-01`)
+
+Nguyên tắc bắt buộc: **Presentation Layer chỉ gọi Business Logic Layer**, tuyệt đối không gọi `db.query(...)` trực tiếp ở Router (chỉ import `User` từ `models/core.py` để khai báo type hint cho `Depends(require_user)`).
 
 ```mermaid
 flowchart TB
     subgraph PL["Presentation Layer (app/routers/ & app/templates/)"]
-        UI["Jinja2 HTML/CSS/JS + Leaflet Map + Help Guide"]
-        R1["auth.py | catalog.py | reader.py"]
-        R2["circulation.py | admin.py"]
+        UI["Jinja2 Templates (16 file) + Leaflet Map + Help Guide"]
+        R1["auth.py (6 routes) | catalog.py (4 routes) | reader.py (7 routes)"]
+        R2["circulation.py (9 routes) | admin.py (12 routes)"]
+        DEPS["app/deps.py (require_user, require_roles)"]
     end
 
     subgraph BL["Business Logic Layer (app/services/)"]
         S1["AuthService | CatalogService | PolicyService"]
         S2["BorrowService | ReservationService | TransferService"]
         S3["FineCalculator | CalendarService | ILLService"]
-        S4["DashboardService | AuditService"]
+        S4["DashboardService | AuditService | BusinessError (exceptions.py)"]
     end
 
-    subgraph DL["Data Access & Storage Layer (app/models/ & app/database.py)"]
-        M["SQLAlchemy ORM Models (13 bảng)"]
-        C["app/clock.py (Asia/Ho_Chi_Minh + Mock Clock)"]
+    subgraph DL["Data Access & Core Layer (app/models/ & app/*.py)"]
+        M["SQLAlchemy ORM Models (13 bảng: core, catalog, circulation)"]
+        INFRA["app/config.py | app/clock.py (UTC+7 + Mock) | app/utils.py"]
         DB[("SQLite (library.db) / PostgreSQL")]
     end
 
     UI --> R1 & R2
+    R1 & R2 --> DEPS
     R1 & R2 --> S1 & S2 & S3 & S4
+    DEPS --> S1 & DB
     S1 & S2 & S3 & S4 --> M
-    S2 & S3 & S4 --> C
+    S1 & S2 & S3 & S4 --> INFRA
     M --> DB
 ```
 
-> **Đồ thị phụ thuộc mã nguồn thực tế (CodeGraph v1.6.7)**: Đã lập chỉ mục **36 files, 547 nodes, 1,419 edges, 0 circular imports**. Xem chi tiết sơ đồ phụ thuộc từng file tại [docs/CODE_DEPENDENCY_GRAPH.md](docs/CODE_DEPENDENCY_GRAPH.md).
+> **Đồ thị phụ thuộc mã nguồn thực tế (CodeGraph v1.6.7 — `.codegraph/codegraph.db`)**: Đã lập chỉ mục **36 files, 547 nodes, 1,419 edges, 39 routes, 25 classes, 0 circular imports**. Xem chi tiết sơ đồ từng file tại [docs/CODE_DEPENDENCY_GRAPH.md](docs/CODE_DEPENDENCY_GRAPH.md).
+
+### 1.2 Kiến trúc Đích v2.0 (Hexagonal + Azure Cloud + AI PoLP)
+
+Bản vẽ tổng thể để đội DEV triển khai nâng cấp theo [docs/ADVANCED_SYSTEM_DESIGN.md](docs/ADVANCED_SYSTEM_DESIGN.md) và checklist [docs/AI_DEV_TASKS.md](docs/AI_DEV_TASKS.md):
+
+```mermaid
+flowchart TB
+    subgraph CLIENT["Client Layer (React + impeccable + i18n EN/VI)"]
+        WEB["React SPA (National Library UI)<br/>OPAC | E-book Reader | Analytics | Admin"]
+        PWA["Mobile PWA & Camera Scanner<br/>Barcode/QR + Dynamic QR 60s"]
+    end
+
+    subgraph EDGE["Driving Adapters (Inbound)"]
+        API["FastAPI REST API /api/v1/*<br/>OpenAPI | ProblemDetails | Accept-Language"]
+        JOB["Worker / Timer Adapter<br/>expire_holds | ebook_reclaim | partner_sync | forecast"]
+    end
+
+    subgraph HEX["Hexagon Core (Pure Python — Zero Framework)"]
+        INP["Inbound Ports (Use Cases)"]
+        APP["Application Services & RBAC/ABAC Guard"]
+        DOM["Domain Entities & Rules<br/>Fine | HoldQueue | CopyState | EbookLicense"]
+        OUTP["Outbound Ports (Protocol / ABC)"]
+    end
+
+    subgraph CLOUD["Driven Adapters & Azure Cloud Infrastructure"]
+        PG[("Azure PostgreSQL + pgvector<br/>App RW Role & AI Read-Only Views")]
+        RED[("Azure Redis<br/>Rate Limit | Token Quota | Lock")]
+        OIDC["OAuth2 / OIDC (PKCE)<br/>Entra ID / Google / SSO + Local Dev"]
+        ACS["Azure Comm Services<br/>Outbox -> In-App | Email | SMS"]
+        BLOB["Azure Blob Storage<br/>Private E-book PDF/EPUB + Signed URL"]
+        LLM["AI Gateway (PoLP)<br/>Hybrid RRF + Scoped LLM API"]
+        EXT["Partner ĐH ABC Adapter<br/>HTTP + Circuit Breaker"]
+    end
+
+    WEB & PWA --> API
+    API & JOB --> INP --> APP --> DOM
+    APP --> OUTP
+    OUTP --> PG & RED & OIDC & ACS & BLOB & LLM & EXT
+```
 
 ---
 
-## 2. Kiến trúc Xác thực & Bảo mật (Production-Ready Auth)
+## 2. Kiến trúc Xác thực & Bảo mật
 
+### 2.1 Luồng v1.0 Đang chạy (Production-Ready Cookie Auth)
 - **Bắt buộc đăng nhập** toàn hệ thống (ngoại trừ `/login`, `/help`, `/health`); tự động chuyển hướng `/login?next=...` (đã chặn Open Redirect).
 - **Chống brute-force & timing attack**: Khóa 5 phút sau 5 lần nhập sai liên tiếp (`429`), so sánh hash hằng thời gian.
 - **Session Cookie**: Ký `HMAC-SHA256`, có hạn `exp` (8 giờ), cờ `HttpOnly`, `SameSite=Lax`, `Secure` (khi `APP_ENV=production`).
@@ -60,6 +107,10 @@ flowchart LR
     CK -->|"Truy cập hệ thống"| APP["Router -> Service -> DB"]
     APP -->|"POST /logout"| OUT["Xóa Cookie + AuditLog -> /login"]
 ```
+
+### 2.2 Hướng nâng cấp v2.0 (OAuth2/OIDC + Dual-Auth + Branch ABAC)
+- Chế độ `AUTH_MODE=oidc` (Microsoft Entra ID / Google / SSO trường với Authorization Code + PKCE) và `AUTH_MODE=local` cho dev/test.
+- Chuyển bộ đếm khóa brute-force sang **Redis** (đồng bộ đa worker), bổ sung Refresh Token Rotation & kiểm tra phạm vi chi nhánh `resource.branch_code == current_user.branch_code` cho `LIBRARIAN`. Chi tiết sơ đồ xem [docs/ADVANCED_SYSTEM_DESIGN.md](docs/ADVANCED_SYSTEM_DESIGN.md#4-chuẩn-hóa-phạm-vi-đăng-nhập-ready-to-use--oauth2--oidc).
 
 ---
 
@@ -276,14 +327,20 @@ LibrarySystem/
 │   ├── services/               # 11 Services nghiệp vụ (độc lập UI)
 │   ├── routers/                # 5 Routers (chỉ gọi Services, 0 db.query)
 │   └── templates/              # 16 Templates Jinja2 tiếng Việt (gồm help.html, change_password.html)
-├── docs/                       # Toàn bộ tài liệu dự án
+├── docs/                       # Toàn bộ tài liệu dự án & bản vẽ DEV
 │   ├── ACCOUNTS.md             # Danh sách 14 tài khoản & mật khẩu đăng nhập
+│   ├── ADVANCED_SYSTEM_DESIGN.md # Bản vẽ kiến trúc đích v2.0 (Hexagonal, Azure, AI PoLP, ...)
+│   ├── AI_DEV_TASKS.md         # Checklist T0.1 -> T10.7 + sơ đồ DAG + Mẫu Prompt giao AI
 │   ├── CODE_DEPENDENCY_GRAPH.md# Đồ thị phụ thuộc mã nguồn (CodeGraph v1.6.7)
-│   ├── DATABASE_DESIGN.md      # Đặc tả chi tiết 13 bảng CSDL, khóa, index & sơ đồ
-│   ├── DESIGN.md               # Đặc tả chi tiết tính năng & luồng nghiệp vụ
-│   ├── HANDOVER.md             # Hướng dẫn bàn giao cho tuần sau (Tester/Dev/PM)
+│   ├── DATABASE_DESIGN.md      # Đặc tả chi tiết 13 bảng v1.0 + mở rộng v2.0 & AI PoLP views
+│   ├── DESIGN.md               # Đặc tả chi tiết tính năng & luồng nghiệp vụ v1.0
+│   ├── EVOLUTION_AND_MAINTENANCE.md # Hướng dẫn bảo trì & tiến hóa hệ thống (Lab Stage 05)
+│   ├── EVOLUTION_AND_MAINTENANCE_EVALUATION.md # Đánh giá thực tế & lỗi biên COR-1..COR-5
+│   ├── HANDOVER.md             # Hướng dẫn bàn giao cho Dev / Tester / PM
+│   ├── LAB_STAGE_06_REPORT.md  # Báo cáo tổng kết Lab Stage 06
 │   ├── Bốn cuốn sách(2).docx
 │   ├── Bốn cuốn sách.md
+│   ├── Bốn cuốn sách_Lab03_Final.docx
 │   ├── Prompt_Kit_Thu_vien.docx
 │   └── yeucaucoban.md
 ├── seed.py                     # Nạp dữ liệu mẫu 3 chi nhánh, ĐH ABC, 14 user, 8 đầu sách, 48 bản
@@ -333,18 +390,32 @@ Xem file chi tiết tại [docs/ACCOUNTS.md](docs/ACCOUNTS.md). Mật khẩu chu
 
 ---
 
-## 8. Ghi chú cho người tiếp nhận sau khi `git clone` (Tuần tiếp theo)
+## 8. Lộ trình Phát triển cho DEV (`T0.1 → T10.7`)
 
-Khi **`git clone`** repository này về để làm tiếp:
-1. **Chạy thử ứng dụng**: `git clone https://github.com/DylanHuynh04/LibrarySystem.git` → `cd LibrarySystem` → `python run.py`.
-2. **Tạo thư mục `tests/`**: Viết các file kiểm thử `.py` bằng `pytest` (gợi ý: `conftest.py`, `test_fine_calculator.py`, `test_auth.py`, `test_catalog_search.py`, `test_borrow_return.py`, `test_reservations.py`, `test_transfers_ill.py`) và chạy `pytest -v`.
-3. **Lưu tài liệu kiểm thử vào `docs/`**: Sau khi kiểm thử xong, ghi lại đầy đủ báo cáo kết quả kiểm thử đã kiểm (test case, Pass/Fail, bug report, ma trận truy vết) vào thư mục `docs/` (ví dụ: `docs/TEST_REPORT.md`).
+Sau khi `git clone`, đội DEV nên đi theo đúng lộ trình dưới đây để kiểm thử ổn định `v1.0` trước khi nâng cấp dần lên `v2.0` (chi tiết từng task và prompt giao AI nằm tại [docs/AI_DEV_TASKS.md](docs/AI_DEV_TASKS.md)):
 
 ```mermaid
 flowchart LR
-    T1["Tuần hiện tại (Đã xong):<br/>Code 3 tầng + Production Auth + Docs"] --> T2["Sau khi git clone:<br/>Tạo thư mục tests/*.py"]
-    T2 --> T3["Chạy pytest -v<br/>(F1-F6, CR-1, CR-2)"]
-    T3 --> T4["Ghi báo cáo kiểm thử<br/>vào docs/TEST_REPORT.md & Push"]
+    G0["G0: Baseline Fix<br/>(T0.1-T0.3)<br/>Fix tester & COR-1..5"] --> G1["G1: Hexagonal Core<br/>(T1.1-T1.6)<br/>Ports, Alembic, API v1"]
+    G1 --> G2["G2: OAuth2/OIDC<br/>(T2.1-T2.3)<br/>Redis + Branch ABAC"]
+    G1 --> G3["G3: React + impeccable<br/>(T3.1-T3.4)<br/>UI Quốc gia + i18n EN/VI"]
+    G3 --> G4["G4: PWA Barcode<br/>(T4.1-T4.3)"]
+    G1 & G3 --> G5["G5: E-book Lab 2<br/>(T5.1-T5.5)"]
+    G1 & G3 --> G6["G6: Email/SMS<br/>(T6.1-T6.3)"]
+    G5 --> G7["G7: Analytics/Forecast<br/>(T7.1-T7.3)"]
+    G2 & G5 --> G8["G8: Semantic + AI PoLP<br/>(T8.1-T8.4)"]
+    G2 & G3 & G6 & G8 --> G9["G9: Azure Cloud CI/CD<br/>(T9.1-T9.4)"]
+    G9 --> G10["G10: Bonus Ideas<br/>(T10.1-T10.7)"]
 ```
 
-Chi tiết phân công cho **Tester, Dev và PM** xem tại: [docs/HANDOVER.md](docs/HANDOVER.md).
+### Bản đồ Tài liệu dành cho DEV
+
+| Tài liệu | Mục đích sử dụng |
+| :--- | :--- |
+| [docs/ADVANCED_SYSTEM_DESIGN.md](docs/ADVANCED_SYSTEM_DESIGN.md) | Bản vẽ Mermaid đầy đủ 10 trụ cột kiến trúc v2.0 (Hexagonal, Azure, React/impeccable, OIDC, Email/SMS, PWA, E-book Lab 2, Forecast, i18n, AI PoLP) |
+| [docs/AI_DEV_TASKS.md](docs/AI_DEV_TASKS.md) | Danh sách task `T0.1 → T10.7`, sơ đồ phụ thuộc DAG, DoD và Mẫu Prompt Copy-Paste |
+| [docs/CODE_DEPENDENCY_GRAPH.md](docs/CODE_DEPENDENCY_GRAPH.md) | Đồ thị phụ thuộc thật trích xuất từ `.codegraph/codegraph.db` + quy tắc chặn import vòng |
+| [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) | Đặc tả 13 bảng v1.0 + ERD mở rộng v2.0 + phân quyền DB `ai_readonly_role` |
+| [docs/DESIGN.md](docs/DESIGN.md) | Chi tiết luồng nghiệp vụ v1.0 (F1–F6, CR-1, CR-2) |
+| [docs/EVOLUTION_AND_MAINTENANCE_EVALUATION.md](docs/EVOLUTION_AND_MAINTENANCE_EVALUATION.md) | Chi tiết 5 lỗi biên `COR-1..COR-5` & kế hoạch khắc phục `P0` |
+| [docs/HANDOVER.md](docs/HANDOVER.md) | Hướng dẫn bàn giao cho **Dev, Tester và PM** sau khi `git clone` |

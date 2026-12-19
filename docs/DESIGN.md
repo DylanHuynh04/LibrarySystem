@@ -1,7 +1,8 @@
 # Tài liệu Thiết kế Tính năng & Cơ sở dữ liệu — LibrarySystem
 
 > **Nhóm Bốn Cuốn Sách** — Môn Kỹ thuật Phần mềm  
-> Tài liệu đặc tả chi tiết các tính năng nghiệp vụ và thiết kế 13 bảng Cơ sở dữ liệu (SQLite / PostgreSQL).
+> Tài liệu đặc tả chi tiết các tính năng nghiệp vụ và thiết kế 13 bảng Cơ sở dữ liệu `v1.0` (SQLite / PostgreSQL).  
+> Xem bản thiết kế kiến trúc đích **`v2.0`** (Hexagonal, Azure Cloud, React/impeccable, OAuth2/OIDC, E-book Lab 2, Email/SMS, PWA, Forecast, i18n, AI PoLP) tại [docs/ADVANCED_SYSTEM_DESIGN.md](ADVANCED_SYSTEM_DESIGN.md).
 
 ---
 
@@ -48,6 +49,33 @@ sequenceDiagram
     Service->>DB: INSERT Loan + INSERT AuditLog
     Service-->>Router: Trả về Loan + thông tin hạn trả
     Router-->>TT: Hiển thị kết quả (dd/mm/yyyy)
+```
+
+### 1.3 Luồng Đặt giữ chỗ & Ưu tiên Hàng đợi (F2 & CR-2)
+
+```mermaid
+flowchart TD
+    REQ["Bạn đọc bấm Đặt giữ chỗ (book_id, pickup_branch)"] --> CHK{"Có ít nhất 1 bản AVAILABLE?"}
+    CHK -->|"Không (đang ON_LOAN / HELD / LOST)"| DENY["Chặn đặt giữ chỗ"]
+    CHK -->|"Có"| LOCAL{"Có bản AVAILABLE tại pickup_branch?"}
+    LOCAL -->|"Có"| READY["Gán COPY -> HELD<br/>Reservation -> READY_FOR_PICKUP (3 ngày)"]
+    LOCAL -->|"Ở chi nhánh khác"| TRANS["Reservation -> PENDING_TRANSFER<br/>+ Tạo lệnh TransferRequest"]
+    READY & TRANS --> PRIO{"CR-2: lecturer_priority_enabled?"}
+    PRIO -->|"false (Mặc định)"| FIFO["Xếp hàng đợi FIFO toàn bộ"]
+    PRIO -->|"true"| GV["GV đứng trước SV (cùng nhóm FIFO)<br/>KHÔNG đẩy người đã READY_FOR_PICKUP"]
+```
+
+### 1.4 Luồng Tính phạt & Vi phạm theo Ngày Mở cửa (F5)
+
+```mermaid
+flowchart TD
+    RET["Trả sách (due_date, return_date)"] --> DAYS["Đếm ngày MỞ CỬA trong (due_date, return_date]<br/>(Bỏ qua closed_weekday & Holiday chi nhánh)"]
+    DAYS --> LATE{"late_days > 0?"}
+    LATE -->|"Không"| ZERO["Không lập phạt (0đ, 0 điểm)"]
+    LATE -->|"Có"| ROLE{"Vai trò người mượn?"}
+    ROLE -->|"STUDENT"| SV["amount = min(2.000 * late_days, 200.000) đ<br/>deducted_points = 5 (REN_LUYEN)"]
+    ROLE -->|"LECTURER"| GV["amount = 0 đ<br/>deducted_points = 5 (THI_DUA)"]
+    SV & GV --> SAVE["Lưu Fine (UNIQUE loan_id) + AuditLog"]
 ```
 
 ---
