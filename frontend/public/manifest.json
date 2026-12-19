@@ -1,0 +1,17 @@
+{
+  "name": "LibrarySystem — Nhóm Bốn Cuốn Sách",
+  "short_name": "LibrarySys",
+  "description": "Multi-campus OPAC, E-books Lab 2, Barcode Scanner, and PoLP AI Reading Assistant.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F4",
+  "theme_color": "#1B3B5F",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
