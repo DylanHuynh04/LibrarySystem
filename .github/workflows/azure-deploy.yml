@@ -8,8 +8,6 @@ on:
 env:
   PYTHON_VERSION: "3.11"
   NODE_VERSION: "20"
-  # Đổi thành tên Azure Web App thật của bạn (hoặc tạo Repository Variable AZURE_WEBAPP_NAME)
-  AZURE_WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME || 'library-boncuonsach' }}
 
 jobs:
   build-and-test:
@@ -65,10 +63,21 @@ jobs:
     environment:
       name: production
       url: ${{ steps.deploy-to-webapp.outputs.webapp-url }}
-    # Chỉ chạy deploy khi đã cấu hình secret AZURE_WEBAPP_PUBLISH_PROFILE trong GitHub Secrets
-    if: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE != '' }}
     steps:
+      - name: Check Azure Publish Profile secret
+        id: check-secret
+        env:
+          PUBLISH_PROFILE: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+        run: |
+          if [ -n "$PUBLISH_PROFILE" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::AZURE_WEBAPP_PUBLISH_PROFILE secret is not set yet; skipping Azure deploy step."
+          fi
+
       - name: Download release artifact
+        if: steps.check-secret.outputs.configured == 'true'
         uses: actions/download-artifact@v4
         with:
           name: librarysystem-azure-bundle
@@ -76,9 +85,9 @@ jobs:
 
       - name: Deploy to Azure Web App
         id: deploy-to-webapp
+        if: steps.check-secret.outputs.configured == 'true'
         uses: azure/webapps-deploy@v3
         with:
-          app-name: ${{ env.AZURE_WEBAPP_NAME }}
+          app-name: ${{ vars.AZURE_WEBAPP_NAME || 'library-boncuonsach' }}
           publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
           package: release/
-
