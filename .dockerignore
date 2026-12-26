@@ -1,0 +1,38 @@
+# Version control & local tooling
+.git
+.github
+.gitignore
+.vscode
+.idea
+.codegraph
+
+# Python artifacts
+.venv
+venv
+env
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+**/.pytest_cache
+
+# Local databases, logs & secrets
+*.db
+*.db-shm
+*.db-wal
+*.sqlite3
+.env
+**/.env
+backend/storage
+
+# Frontend build & node modules (built in frontend Dockerfile)
+frontend/node_modules
+frontend/dist
+
+# Non-runtime docs, templates & test suites
+docs
+Project template
+tester
+tests
+backend/tests
+12122026
+Nop_Giang_Vien
