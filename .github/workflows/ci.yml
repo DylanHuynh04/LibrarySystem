@@ -2,7 +2,7 @@ name: LibrarySystem v2.0 CI
 
 on:
   push:
-    branches: [main, feat/*]
+    branches: [main, baimone, feat/*]
   pull_request:
 
 jobs:
@@ -20,6 +20,7 @@ jobs:
       - run: codegraph init -y . && codegraph cycles .
       - run: pip install -r requirements.txt httpx
       - run: pytest tester -v
+      - run: pytest tests -v
       - run: pytest backend/tests -v
 
   frontend-build:

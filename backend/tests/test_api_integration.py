@@ -10,14 +10,37 @@ def test_health_endpoints(client):
     assert client.get("/health/ready").json()["architecture"] == "hexagonal"
 
 
-def test_spa_index_served_when_built(client):
+def test_spa_index_served_when_built(client, tmp_path, monkeypatch):
+    from backend.src.bootstrap import app as app_module
+
+    dist_dir = tmp_path / "dist"
+    assets_dir = dist_dir / "assets"
+    assets_dir.mkdir(parents=True)
+    (dist_dir / "index.html").write_text("<!doctype html><html><body>LibrarySystem v2</body></html>", encoding="utf-8")
+    (assets_dir / "app.js").write_text("console.log('v2');", encoding="utf-8")
+
+    monkeypatch.setattr(app_module, "FRONTEND_DIST_DIR", dist_dir)
+
     resp = client.get("/")
     assert resp.status_code == 200
     assert "text/html" in resp.headers["content-type"]
+    assert "LibrarySystem v2" in resp.text
+
     # Unknown client-side routes fall back to React index.html
     spa_resp = client.get("/catalog")
     assert spa_resp.status_code == 200
     assert "text/html" in spa_resp.headers["content-type"]
+
+    # Built static asset is served directly
+    asset_resp = client.get("/assets/app.js")
+    assert asset_resp.status_code == 200
+    assert "console.log('v2');" in asset_resp.text
+
+    # Missing frontend build returns clear 404 JSON instead of crashing
+    monkeypatch.setattr(app_module, "FRONTEND_DIST_DIR", tmp_path / "missing-dist")
+    missing_resp = client.get("/")
+    assert missing_resp.status_code == 404
+    assert "not found" in missing_resp.json()["detail"].lower()
 
 
 def test_hybrid_search_and_i18n_errors(client):
