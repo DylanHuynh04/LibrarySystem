@@ -111,7 +111,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               <NavLink to="/ebooks" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                 <Tablet size={14} /> {t('nav.ebooks')}
               </NavLink>
-              {['STUDENT', 'LECTURER'].includes(user.role) && (
+              {['STUDENT', 'LECTURER', 'ADMIN'].includes(user.role) && (
                 <NavLink to="/my-loans" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                   <BookMarked size={14} /> {t('nav.myLoans')}
                 </NavLink>
@@ -122,7 +122,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               <NavLink to="/ill" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                 <Repeat size={14} /> {t('nav.ill')}
               </NavLink>
-              {user.role === 'LIBRARIAN' && (
+              {['LIBRARIAN', 'ADMIN'].includes(user.role) && (
                 <NavLink to="/desk" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                   <BookMarked size={14} /> {t('nav.desk')}
                 </NavLink>
@@ -142,6 +142,9 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   <Shield size={14} /> {t('nav.admin')}
                 </NavLink>
               )}
+              <NavLink to="/handbook" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+                <BookOpen size={14} /> {t('nav.handbook')}
+              </NavLink>
               <NavLink to="/help" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                 <HelpCircle size={14} /> {t('nav.help')}
               </NavLink>

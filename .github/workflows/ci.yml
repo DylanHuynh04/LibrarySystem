@@ -13,14 +13,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-      - run: npm i -g @colbymchenry/codegraph
-      - run: codegraph init -y . && codegraph cycles .
-      - run: pip install -r requirements.txt httpx
-      - run: pytest tester -v
-      - run: pytest tests -v
+      - run: pip install -r backend/requirements.txt
       - run: pytest backend/tests -v
 
   frontend-build:

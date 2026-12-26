@@ -7,8 +7,15 @@ BASE_DIR = Path(__file__).resolve().parents[3]  # LibrarySystem/
 ENV: str = os.getenv("APP_ENV", "development").lower()
 IS_PRODUCTION: bool = ENV == "production"
 
+# On Azure App Service (Linux), /home persists across container restarts (ideal for Azure for Students Free/B1 tier)
+_DEFAULT_DATA_DIR = Path("/home/data") if os.getenv("WEBSITE_SITE_NAME") else BASE_DIR
+DATA_DIR: Path = Path(os.getenv("DATA_DIR", str(_DEFAULT_DATA_DIR)))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
 AUTH_MODE: str = os.getenv("AUTH_MODE", "local").lower()  # 'local' or 'oidc'
-DATABASE_URL: str = os.getenv("DATABASE_URL", f"sqlite:///{(BASE_DIR / 'library_v2.db').as_posix()}")
+DATABASE_URL: str = os.getenv("DATABASE_URL", f"sqlite:///{(DATA_DIR / 'library_v2.db').as_posix()}")
+# Separate simulated external partner library database (ĐH ABC & KTH)
+PARTNER_DATABASE_URL: str = os.getenv("PARTNER_DATABASE_URL", f"sqlite:///{(DATA_DIR / 'partner_library.db').as_posix()}")
 # Separate least-privilege DB URL for AI Reading Assistant (PostgreSQL ai_readonly_role in prod)
 AI_READONLY_DATABASE_URL: str = os.getenv("AI_READONLY_DATABASE_URL", DATABASE_URL)
 SECRET_KEY: str = os.getenv("SECRET_KEY", "bon-cuon-sach-v2-dev-secret-change-in-prod")

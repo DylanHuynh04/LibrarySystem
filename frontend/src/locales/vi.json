@@ -11,7 +11,8 @@
     "ill": "Liên thư viện",
     "analytics": "Phân tích",
     "admin": "Quản trị",
-    "help": "Hướng dẫn",
+    "help": "Chính sách",
+    "handbook": "Sổ tay SV",
     "assistant": "Trợ lý AI",
     "logout": "Đăng xuất"
   },
@@ -35,15 +36,15 @@
   "login": {
     "eyebrow": "Cổng xác thực Thư viện Quốc gia",
     "title": "Đăng nhập tài khoản trường",
-    "subtitle": "Hỗ trợ đăng nhập bằng mã SV/GV/nhân sự (AUTH_MODE=local) và sẵn sàng tích hợp SSO OAuth2/OIDC (Microsoft Entra ID / Google).",
+    "subtitle": "Đăng nhập bằng mã SV/GV/nhân sự hoặc tài khoản SSO của trường.",
     "ssoButton": "Đăng nhập bằng SSO Trường (OAuth2/OIDC)",
-    "ssoNotConfigured": "Chế độ phát triển local đang bật. Cấu hình OIDC_ISSUER & OIDC_CLIENT_ID để kích hoạt SSO.",
+    "ssoNotConfigured": "Đăng nhập SSO chưa được kích hoạt trên môi trường này. Vui lòng dùng mã tài khoản trường.",
     "orLocal": "hoặc đăng nhập mã tài khoản trường",
     "userCode": "Mã đăng nhập",
     "password": "Mật khẩu",
     "submit": "Đăng nhập",
-    "helpLink": "Xem Hướng dẫn & Chính sách mượn (/help)",
-    "demoTitle": "Tài khoản mẫu (mật khẩu: 123456)"
+    "helpLink": "Chính sách & Giờ mở cửa",
+    "handbookLink": "Sổ tay hướng dẫn Sinh viên"
   },
   "catalog": {
     "eyebrow": "Cổng tra cứu OPAC · Hybrid Search",

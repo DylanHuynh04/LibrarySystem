@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from backend.src.adapters.inbound.http.routers import api_v1
+from backend.src.adapters.outbound.partner_db import seed_partner_db
 from backend.src.adapters.outbound.persistence.database import Base, engine, get_db
 from backend.src.adapters.outbound.persistence.views import ensure_public_views
 from backend.src.bootstrap.config import BASE_DIR, CORS_ORIGINS, ENV
@@ -25,6 +26,7 @@ logger = logging.getLogger("library_v2")
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
     ensure_public_views(engine)
+    seed_partner_db()
     logger.info("LibrarySystem v2.0 Hexagonal API started (env=%s)", ENV)
     yield
     logger.info("LibrarySystem v2.0 Hexagonal API stopped.")

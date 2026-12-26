@@ -28,11 +28,6 @@ backend/storage
 frontend/node_modules
 frontend/dist
 
-# Non-runtime docs, templates & test suites
+# Non-runtime docs & test suites
 docs
-Project template
-tester
-tests
 backend/tests
-12122026
-Nop_Giang_Vien

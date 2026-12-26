@@ -11,7 +11,8 @@
     "ill": "ILL",
     "analytics": "Analytics",
     "admin": "Admin",
-    "help": "Help",
+    "help": "Policies",
+    "handbook": "Handbook",
     "assistant": "AI Assistant",
     "logout": "Sign out"
   },
@@ -35,15 +36,15 @@
   "login": {
     "eyebrow": "National Library Authentication Portal",
     "title": "Sign in with university account",
-    "subtitle": "Supports university ID login (AUTH_MODE=local) and OAuth2/OIDC SSO (Microsoft Entra ID / Google).",
+    "subtitle": "Sign in with your university ID or institutional SSO account.",
     "ssoButton": "Continue with University SSO (OAuth2/OIDC)",
-    "ssoNotConfigured": "Local dev mode is active. Set OIDC_ISSUER & OIDC_CLIENT_ID to enable SSO.",
+    "ssoNotConfigured": "University SSO is not enabled in this environment. Please sign in with your university ID.",
     "orLocal": "or sign in with university account code",
     "userCode": "User code",
     "password": "Password",
     "submit": "Sign in",
-    "helpLink": "View Help Guide & Policies (/help)",
-    "demoTitle": "Sample accounts (password: 123456)"
+    "helpLink": "Policies & Branch Hours",
+    "handbookLink": "Student Handbook"
   },
   "catalog": {
     "eyebrow": "OPAC Discovery · Hybrid Search",

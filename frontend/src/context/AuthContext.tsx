@@ -12,6 +12,15 @@ export interface AuthUser {
   is_active: boolean;
 }
 
+interface RegisterPayload {
+  user_code: string;
+  full_name: string;
+  email: string;
+  password: string;
+  role: 'STUDENT' | 'LECTURER';
+  phone?: string;
+}
+
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
@@ -19,6 +28,7 @@ interface AuthContextValue {
   unreadCount: number;
   toggleTheme: () => void;
   login: (userCode: string, password: string) => Promise<AuthUser>;
+  register: (payload: RegisterPayload) => Promise<AuthUser>;
   logout: () => Promise<void>;
   refreshNotificationsCount: () => Promise<void>;
 }
@@ -83,6 +93,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return data.user;
   };
 
+  const register = async (payload: RegisterPayload) => {
+    const data = await apiRequest<{ access_token: string; user: AuthUser }>('/api/v1/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    setToken(data.access_token);
+    setUser(data.user);
+    refreshNotificationsCount();
+    return data.user;
+  };
+
   const logout = async () => {
     try {
       await apiRequest('/api/v1/auth/logout', { method: 'POST' });
@@ -96,7 +117,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, theme, unreadCount, toggleTheme, login, logout, refreshNotificationsCount }}
+      value={{ user, loading, theme, unreadCount, toggleTheme, login, register, logout, refreshNotificationsCount }}
     >
       {children}
     </AuthContext.Provider>

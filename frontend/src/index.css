@@ -127,7 +127,9 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
   top: 0;
   z-index: 40;
   background: var(--bg-surface);
+  border-top: 2px solid var(--brand-oxford);
   border-bottom: 1px solid var(--border-hairline);
+  box-shadow: 0 1px 0 rgba(140, 107, 47, 0.14);
 }
 .header-inner {
   max-width: 1360px;
@@ -597,22 +599,59 @@ tbody tr:hover { background: var(--bg-hover); }
 .login-shell {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: minmax(320px, 1.05fr) minmax(360px, 1fr);
+  grid-template-columns: minmax(340px, 1.08fr) minmax(360px, 1fr);
 }
 .login-folio {
-  background: #142c44;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 22% 18%, rgba(232, 212, 171, 0.14) 0%, transparent 48%),
+    linear-gradient(165deg, #16334f 0%, #0f2338 62%, #0c1b2c 100%);
   color: #f4f0e8;
-  padding: 40px 48px;
+  padding: 44px 52px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  border-right: 1px solid #0e2033;
+  border-right: 1px solid rgba(232, 212, 171, 0.2);
+}
+.folio-ornament {
+  position: absolute;
+  right: -28px;
+  bottom: 36px;
+  width: 340px;
+  color: rgba(232, 212, 171, 0.11);
+  pointer-events: none;
+}
+.folio-seal {
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(232, 212, 171, 0.55);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+  color: #e8d4ab;
+}
+.folio-motto {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #e8d4ab;
+  margin: 0;
+}
+.folio-rule {
+  width: 56px;
+  height: 2px;
+  background: #c9a45a;
+  margin: 22px 0;
 }
 .login-folio h1 {
   color: #faf8f4;
-  font-size: 2.35rem;
+  font-size: 2.55rem;
   line-height: 1.12;
-  max-width: 16ch;
+  max-width: 15ch;
+  letter-spacing: -0.02em;
 }
 .login-main {
   background: var(--bg-paper);
@@ -622,7 +661,8 @@ tbody tr:hover { background: var(--bg-hover); }
 }
 @media (max-width: 900px) {
   .login-shell { grid-template-columns: 1fr; }
-  .login-folio { padding: 28px 24px; }
+  .login-folio { padding: 32px 24px; }
+  .folio-ornament { width: 220px; bottom: 12px; right: -20px; }
   .login-main { padding: 24px; }
 }
 

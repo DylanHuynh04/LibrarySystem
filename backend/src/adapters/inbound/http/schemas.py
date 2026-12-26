@@ -8,6 +8,25 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class RegisterRequest(BaseModel):
+    user_code: str
+    full_name: str
+    email: str
+    password: str
+    role: str = "STUDENT"
+    phone: Optional[str] = None
+
+
+class AdminCreateUserRequest(BaseModel):
+    user_code: str
+    full_name: str
+    email: str
+    password: str
+    role: str
+    branch_code: Optional[str] = None
+    phone: Optional[str] = None
+
+
 class ChangePasswordRequest(BaseModel):
     old_password: str
     new_password: str
@@ -31,6 +50,7 @@ class ReturnRequest(BaseModel):
     barcode: str
     return_date: Optional[str] = None
     return_note: Optional[str] = None
+    condition: str = "GOOD"
 
 
 class CreateTransferRequest(BaseModel):

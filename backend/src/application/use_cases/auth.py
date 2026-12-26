@@ -1,11 +1,16 @@
-"""Authentication & Dynamic QR Card use cases."""
+"""Authentication, Registration & Dynamic QR Card use cases."""
+import re
 import secrets
 from datetime import timedelta
 from typing import Any, Dict, Optional
 
 from sqlalchemy.orm import Session
 
-from backend.src.adapters.outbound.persistence.models import RefreshTokenModel, UserModel
+from backend.src.adapters.outbound.persistence.models import (
+    NotificationPreferenceModel,
+    RefreshTokenModel,
+    UserModel,
+)
 from backend.src.application.use_cases.common import (
     auth_adapter,
     clock,
@@ -13,11 +18,136 @@ from backend.src.application.use_cases.common import (
     rate_limiter,
     serialize_user,
 )
-from backend.src.bootstrap.config import LOGIN_LOCKOUT_SECONDS, LOGIN_MAX_ATTEMPTS, SECRET_KEY
+from backend.src.bootstrap.config import (
+    LOGIN_LOCKOUT_SECONDS,
+    LOGIN_MAX_ATTEMPTS,
+    OIDC_ALLOWED_DOMAIN,
+    SECRET_KEY,
+)
+from backend.src.domain.enums import Role
 from backend.src.domain.exceptions import DomainError
 from backend.src.domain.rules.security import generate_dynamic_qr_token, verify_dynamic_qr_token
 
 _DUMMY_HASH = auth_adapter.hash_password("dummy-timing-guard-v2")
+_USER_CODE_RE = re.compile(r"^[A-Z0-9]{3,20}$")
+_SELF_REGISTER_ROLES = {Role.STUDENT.value, Role.LECTURER.value}
+
+
+def register_user(
+    db: Session,
+    user_code: str,
+    full_name: str,
+    email: str,
+    password: str,
+    role: str = "STUDENT",
+    phone: Optional[str] = None,
+    client_ip: str = "unknown",
+) -> Dict[str, Any]:
+    code = (user_code or "").strip().upper()
+    clean_name = (full_name or "").strip()
+    clean_email = (email or "").strip().lower()
+    clean_role = (role or "STUDENT").strip().upper()
+
+    if not _USER_CODE_RE.match(code):
+        raise DomainError(
+            "INVALID_USER_CODE",
+            "Mã tài khoản phải gồm 3-20 ký tự chữ in hoa hoặc số (VD: SV09, GV05).",
+            400,
+            "User code must be 3-20 uppercase letters or digits (e.g., SV09, GV05).",
+        )
+    if len(clean_name) < 2:
+        raise DomainError(
+            "INVALID_FULL_NAME",
+            "Họ và tên phải có ít nhất 2 ký tự.",
+            400,
+            "Full name must be at least 2 characters.",
+        )
+    allowed_domain = (OIDC_ALLOWED_DOMAIN or "school.edu.vn").strip().lower().lstrip("@")
+    if "@" not in clean_email or not clean_email.endswith(f"@{allowed_domain}"):
+        raise DomainError(
+            "INVALID_UNIVERSITY_EMAIL",
+            f"Vui lòng sử dụng email liên kết với trường (@{allowed_domain}).",
+            400,
+            f"Please use your university-linked email (@{allowed_domain}).",
+        )
+    if clean_role not in _SELF_REGISTER_ROLES:
+        raise DomainError(
+            "FORBIDDEN_SELF_ROLE",
+            "Tự đăng ký chỉ hỗ trợ vai trò Sinh viên (STUDENT) hoặc Giảng viên (LECTURER).",
+            403,
+            "Self-registration is restricted to STUDENT or LECTURER accounts.",
+        )
+    if not password or len(password) < 6:
+        raise DomainError(
+            "AUTH_PASSWORD_TOO_SHORT",
+            "Mật khẩu phải có ít nhất 6 ký tự.",
+            400,
+            "Password must be at least 6 characters.",
+        )
+    if db.query(UserModel).filter(UserModel.user_code == code).first():
+        raise DomainError(
+            "USER_CODE_EXISTS",
+            f"Mã tài khoản {code} đã tồn tại.",
+            409,
+            f"User code {code} already exists.",
+        )
+    if db.query(UserModel).filter(UserModel.email == clean_email).first():
+        raise DomainError(
+            "EMAIL_EXISTS",
+            "Email trường này đã được liên kết với một tài khoản khác.",
+            409,
+            "This university email is already linked to another account.",
+        )
+
+    user = UserModel(
+        user_code=code,
+        full_name=clean_name,
+        email=clean_email,
+        phone=(phone or "").strip() or None,
+        password_hash=auth_adapter.hash_password(password),
+        role=clean_role,
+        branch_code=None,
+        is_active=True,
+    )
+    db.add(user)
+    db.flush()
+    db.add(
+        NotificationPreferenceModel(
+            user_code=code,
+            in_app_enabled=True,
+            email_enabled=True,
+            sms_enabled=False,
+            remind_due_days_before=3,
+        )
+    )
+    access_token = auth_adapter.create_access_token(user.user_code, user.role, user.branch_code)
+    raw_refresh, token_hash, ttl = auth_adapter.create_refresh_token(user.user_code)
+    jti = raw_refresh.split(".", 1)[0]
+    db.add(
+        RefreshTokenModel(
+            jti=jti,
+            user_code=user.user_code,
+            token_hash=token_hash,
+            expires_at=clock.now() + timedelta(seconds=ttl),
+            revoked=False,
+        )
+    )
+    log_audit(
+        db,
+        user.user_code,
+        "REGISTER_USER",
+        "User",
+        user.user_code,
+        after_state={"role": user.role, "source": "university_email"},
+        note=f"IP: {client_ip}",
+    )
+    db.commit()
+    return {
+        "access_token": access_token,
+        "refresh_token": raw_refresh,
+        "token_type": "bearer",
+        "user": serialize_user(user),
+    }
 
 
 def login_user(db: Session, user_code: str, password: str, client_ip: str = "unknown") -> Dict[str, Any]:
@@ -144,11 +274,16 @@ def verify_qr_card(token: str) -> Dict[str, Any]:
 
 
 def get_oidc_status() -> Dict[str, Any]:
-    return auth_adapter.build_oidc_authorize_url(
+    info = auth_adapter.build_oidc_authorize_url(
         state=secrets.token_urlsafe(16),
         nonce=secrets.token_urlsafe(16),
         code_challenge=secrets.token_urlsafe(32),
     )
+    return {
+        "configured": bool(info.get("configured")),
+        "auth_mode": info.get("auth_mode"),
+        "authorize_url": info.get("authorize_url"),
+    }
 
 
 def update_user_language(db: Session, user: UserModel, lang: str) -> Dict[str, Any]:

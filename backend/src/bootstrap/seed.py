@@ -2,6 +2,7 @@
 from datetime import date, timedelta
 
 from backend.src.adapters.outbound.clock import default_clock
+from backend.src.adapters.outbound.partner_db import create_partner_order, seed_partner_db
 from backend.src.adapters.outbound.persistence.database import Base, SessionLocal, engine
 from backend.src.adapters.outbound.persistence.models import (
     BookModel,
@@ -10,6 +11,7 @@ from backend.src.adapters.outbound.persistence.models import (
     EbookModel,
     FineModel,
     HolidayModel,
+    ILLRequestModel,
     LoanModel,
     NotificationModel,
     NotificationPreferenceModel,
@@ -40,7 +42,7 @@ def seed_v2() -> None:
         ]
         db.add_all(branches)
 
-        # 2. Partner library (ĐH ABC)
+        # 2. Partner libraries (ĐH ABC & KTH) + simulated external partner DB
         db.add(PartnerLibraryModel(
             code="ABC",
             name="Thư viện Đại học ABC",
@@ -51,7 +53,18 @@ def seed_v2() -> None:
             longitude=106.6822,
             status="ACTIVE",
         ))
+        db.add(PartnerLibraryModel(
+            code="KTH",
+            name="Thư viện Kỹ thuật Quốc gia",
+            address="01 Võ Văn Ngân, TP. Thủ Đức, TP.HCM",
+            phone="028-3896-8641",
+            website_url="https://library.kth.edu.vn",
+            latitude=10.8507,
+            longitude=106.7719,
+            status="ACTIVE",
+        ))
         db.flush()
+        seed_partner_db()
 
         # 3. Policies (Request #2 + Lab 2 E-books)
         for key, (val, desc_vi, desc_en) in DEFAULT_POLICIES.items():
@@ -199,7 +212,30 @@ def seed_v2() -> None:
                 source_partner_code=partner,
             ))
 
-        # 9. Welcome Notifications
+        # 9. Sample ILL request (linked to external partner DB) + Welcome Notifications
+        sample_ill = ILLRequestModel(
+            partner_code="ABC",
+            user_id=sv01.id,
+            branch_code="CN10",
+            book_title="Clean Architecture",
+            book_author="Robert C. Martin",
+            isbn="978-0-13-449416-6",
+            status="SUBMITTED",
+            created_at=default_clock.now(),
+            updated_at=default_clock.now(),
+        )
+        db.add(sample_ill)
+        db.flush()
+        create_partner_order(
+            partner_code="ABC",
+            external_ref=f"ILL-{sample_ill.id}",
+            requester_code="SV01",
+            pickup_branch_code="CN10",
+            book_title="Clean Architecture",
+            book_author="Robert C. Martin",
+            isbn="978-0-13-449416-6",
+        )
+
         db.add(NotificationModel(
             user_code="SV01",
             channel="IN_APP",
@@ -238,7 +274,440 @@ def seed_v2() -> None:
             ))
 
         db.commit()
-        print("Seed v2.0 thành công! (3 chi nhánh, ĐH ABC, 14 tài khoản, 8 đầu sách/48 bản, 4 e-books, AI PoLP knowledge)")
+        ensure_rich_demo_data()
+        print("Seed v2.0 thành công! (3 chi nhánh, ĐH ABC & KTH, 14 tài khoản, 8 đầu sách/48 bản, 4 e-books, dữ liệu đầy đủ)")
+    finally:
+        db.close()
+
+
+def ensure_rich_demo_data() -> None:
+    """Idempotently populate missing feature data (holds, transfers, overdue, lecturer loan, e-book loan, ILL, notifications)."""
+    from backend.src.adapters.outbound.persistence.models import (
+        AuditLogModel,
+        EbookHoldModel,
+        EbookLoanModel,
+        ReservationModel,
+        TransferRequestModel,
+    )
+
+    seed_partner_db()
+    db = SessionLocal()
+    try:
+        if not db.query(BranchModel).first():
+            return
+
+        now = default_clock.now()
+        today = default_clock.today()
+        changed = False
+
+        # Ensure KTH partner exists
+        if not db.query(PartnerLibraryModel).filter_by(code="KTH").first():
+            db.add(PartnerLibraryModel(
+                code="KTH",
+                name="Thư viện Kỹ thuật Quốc gia",
+                address="01 Võ Văn Ngân, TP. Thủ Đức, TP.HCM",
+                phone="028-3896-8641",
+                website_url="https://library.kth.edu.vn",
+                latitude=10.8507,
+                longitude=106.7719,
+                status="ACTIVE",
+            ))
+            db.flush()
+            changed = True
+
+        sv01 = db.query(UserModel).filter_by(user_code="SV01").first()
+        sv02 = db.query(UserModel).filter_by(user_code="SV02").first()
+        sv03 = db.query(UserModel).filter_by(user_code="SV03").first()
+        sv05 = db.query(UserModel).filter_by(user_code="SV05").first()
+        gv01 = db.query(UserModel).filter_by(user_code="GV01").first()
+
+        # 1. Lecturer active loan (GV01) so renew (+4 months) can be tested
+        if gv01 and not db.query(LoanModel).filter_by(user_id=gv01.id, status="ON_LOAN").first():
+            c_gv = db.query(CopyModel).filter_by(barcode="CN10-0005", status="AVAILABLE").first()
+            if c_gv:
+                c_gv.status = "ON_LOAN"
+                db.add(LoanModel(
+                    user_id=gv01.id,
+                    copy_id=c_gv.id,
+                    borrow_branch_code="CN10",
+                    borrow_date=today - timedelta(days=14),
+                    due_date=today + timedelta(days=106),
+                    status="ON_LOAN",
+                    borrowed_at_hour=14,
+                ))
+                changed = True
+
+        # 2. Overdue active loan (SV03) so overdue return & fine calc can be tested
+        if sv03 and not db.query(LoanModel).filter_by(user_id=sv03.id, status="ON_LOAN").first():
+            c_ov = db.query(CopyModel).filter_by(barcode="CN10-0007", status="AVAILABLE").first()
+            if c_ov:
+                c_ov.status = "ON_LOAN"
+                db.add(LoanModel(
+                    user_id=sv03.id,
+                    copy_id=c_ov.id,
+                    borrow_branch_code="CN10",
+                    borrow_date=today - timedelta(days=35),
+                    due_date=today - timedelta(days=5),
+                    status="ON_LOAN",
+                    borrowed_at_hour=15,
+                ))
+                changed = True
+
+        # 3. Active reservations (READY_FOR_PICKUP at CN10 + PENDING_TRANSFER for CN03)
+        if db.query(ReservationModel).count() == 0 and sv02 and sv05:
+            c_hold = db.query(CopyModel).filter_by(barcode="CN10-0003", status="AVAILABLE").first()
+            if c_hold:
+                c_hold.status = "HELD"
+                db.add(ReservationModel(
+                    user_id=sv02.id,
+                    book_id=c_hold.book_id,
+                    copy_id=c_hold.id,
+                    pickup_branch_code="CN10",
+                    status="READY_FOR_PICKUP",
+                    created_at=now - timedelta(hours=6),
+                    ready_at=now - timedelta(hours=6),
+                    expires_at=now + timedelta(days=3),
+                ))
+                changed = True
+
+            b_tr = db.query(BookModel).filter(BookModel.id != (c_hold.book_id if c_hold else -1)).first()
+            if b_tr:
+                db.add(ReservationModel(
+                    user_id=sv05.id,
+                    book_id=b_tr.id,
+                    copy_id=None,
+                    pickup_branch_code="CN03",
+                    status="PENDING_TRANSFER",
+                    created_at=now - timedelta(hours=3),
+                ))
+                changed = True
+
+        # 4. In-transit transfer (CN03 -> CN10)
+        if db.query(TransferRequestModel).count() == 0:
+            c_tr = db.query(CopyModel).filter_by(barcode="CN03-0009", status="AVAILABLE").first()
+            if c_tr:
+                c_tr.status = "IN_TRANSIT"
+                db.add(TransferRequestModel(
+                    copy_id=c_tr.id,
+                    from_branch_code="CN03",
+                    to_branch_code="CN10",
+                    reason="CROSS_BRANCH_RETURN",
+                    status="IN_TRANSIT",
+                    created_by="TT03",
+                    created_at=now - timedelta(hours=4),
+                ))
+                changed = True
+
+        # 5. E-book active loan (SV01) & waitlist (GV01)
+        if db.query(EbookLoanModel).count() == 0 and sv01:
+            eb1 = db.query(EbookModel).order_by(EbookModel.id).first()
+            if eb1 and eb1.available_licenses > 0:
+                eb1.available_licenses -= 1
+                db.add(EbookLoanModel(
+                    ebook_id=eb1.id,
+                    user_id=sv01.id,
+                    borrowed_at=now - timedelta(days=1),
+                    due_at=now + timedelta(days=6),
+                    renew_count=0,
+                    status="ACTIVE",
+                ))
+                changed = True
+
+        if db.query(EbookHoldModel).count() == 0 and gv01:
+            eb_wait = db.query(EbookModel).filter_by(source_partner_code="ABC").first()
+            if eb_wait:
+                db.add(EbookHoldModel(
+                    ebook_id=eb_wait.id,
+                    user_id=gv01.id,
+                    status="WAITING",
+                    created_at=now - timedelta(hours=2),
+                ))
+                changed = True
+
+        # 6. ILL requests linked with external partner DB
+        if db.query(ILLRequestModel).count() == 0 and sv01 and gv01:
+            ill1 = ILLRequestModel(
+                partner_code="ABC",
+                user_id=sv01.id,
+                branch_code="CN10",
+                book_title="Clean Architecture",
+                book_author="Robert C. Martin",
+                isbn="978-0-13-449416-6",
+                status="SUBMITTED",
+                created_at=now - timedelta(days=1),
+                updated_at=now - timedelta(days=1),
+            )
+            ill2 = ILLRequestModel(
+                partner_code="KTH",
+                user_id=gv01.id,
+                branch_code="CN03",
+                book_title="Designing Machine Learning Systems",
+                book_author="Chip Huyen",
+                isbn="978-1-098-13660-4",
+                status="APPROVED",
+                created_at=now - timedelta(days=2),
+                updated_at=now - timedelta(hours=12),
+            )
+            db.add_all([ill1, ill2])
+            db.flush()
+            create_partner_order("ABC", f"ILL-{ill1.id}", "SV01", "CN10", ill1.book_title, ill1.book_author, ill1.isbn or "")
+            create_partner_order("KTH", f"ILL-{ill2.id}", "GV01", "CN03", ill2.book_title, ill2.book_author, ill2.isbn or "")
+            changed = True
+
+        # 7. Notifications for key demo roles
+        if db.query(NotificationModel).count() <= 1:
+            db.add_all([
+                NotificationModel(
+                    user_code="SV02",
+                    channel="IN_APP",
+                    event_type="HOLD_READY",
+                    title_vi="Sách giữ chỗ sẵn sàng nhận tại CN10",
+                    title_en="Hold ready for pickup at CN10",
+                    body_vi="Bản sách CN10-0003 đang được giữ cho bạn trong 3 ngày tại quầy Quận 10.",
+                    body_en="Copy CN10-0003 is held for you for 3 days at CN10 desk.",
+                    is_read=False,
+                    created_at=now - timedelta(hours=6),
+                ),
+                NotificationModel(
+                    user_code="SV03",
+                    channel="IN_APP",
+                    event_type="OVERDUE_REMINDER",
+                    title_vi="Nhắc trả sách quá hạn (CN10-0007)",
+                    title_en="Overdue return reminder (CN10-0007)",
+                    body_vi="Khoản mượn CN10-0007 đã quá hạn 5 ngày. Vui lòng hoàn trả tại quầy.",
+                    body_en="Copy CN10-0007 is 5 days overdue. Please return it at the desk.",
+                    is_read=False,
+                    created_at=now - timedelta(hours=2),
+                ),
+                NotificationModel(
+                    user_code="TT10",
+                    channel="IN_APP",
+                    event_type="TRANSFER_INCOMING",
+                    title_vi="Chuyến sách CN03 → CN10 đang vận chuyển",
+                    title_en="Transfer CN03 → CN10 in transit",
+                    body_vi="Bản sách CN03-0009 đang trên đường về chi nhánh CN10.",
+                    body_en="Copy CN03-0009 is en route to CN10.",
+                    is_read=False,
+                    created_at=now - timedelta(hours=4),
+                ),
+                NotificationModel(
+                    user_code="ADMIN",
+                    channel="IN_APP",
+                    event_type="SYSTEM_READY",
+                    title_vi="Hệ thống đã sẵn sàng cho thử nghiệm toàn diện",
+                    title_en="System ready for full-access testing",
+                    body_vi="Tài khoản ADMIN có toàn quyền kiểm thử quầy thủ thư, kho, phân tích, ILL và cấu hình.",
+                    body_en="ADMIN has full access to test desk, inventory, analytics, ILL, and settings.",
+                    is_read=False,
+                    created_at=now,
+                ),
+            ])
+            changed = True
+
+        # 8. Baseline AuditLogs
+        if db.query(AuditLogModel).count() == 0:
+            db.add_all([
+                AuditLogModel(
+                    actor_code="SYSTEM",
+                    action="SEED_INIT",
+                    entity_type="System",
+                    entity_id="v2.0",
+                    after_state='{"branches": 3, "partners": ["ABC", "KTH"]}',
+                    note="Khởi tạo kho dữ liệu mẫu đầy đủ cho LibrarySystem v2.0",
+                    created_at=now - timedelta(days=1),
+                ),
+                AuditLogModel(
+                    actor_code="TT03",
+                    action="CREATE_TRANSFER",
+                    entity_type="TransferRequest",
+                    entity_id="1",
+                    after_state='{"barcode": "CN03-0009", "from": "CN03", "to": "CN10"}',
+                    created_at=now - timedelta(hours=4),
+                ),
+            ])
+            changed = True
+
+        if changed:
+            db.commit()
+    finally:
+        db.close()
+
+    seed_full_demo_extensions()
+
+
+def seed_full_demo_extensions() -> None:
+    """Ensure every user-facing feature & all 5 copy states have rich, realistic demo records."""
+    from backend.src.adapters.outbound.persistence.models import (
+        PartnerSyncLogModel,
+        ReservationModel,
+        TransferRequestModel,
+    )
+
+    db = SessionLocal()
+    try:
+        if not db.query(BranchModel).first():
+            return
+
+        now = default_clock.now()
+        today = default_clock.today()
+        changed = False
+
+        sv01 = db.query(UserModel).filter_by(user_code="SV01").first()
+        sv02 = db.query(UserModel).filter_by(user_code="SV02").first()
+        sv03 = db.query(UserModel).filter_by(user_code="SV03").first()
+        sv04 = db.query(UserModel).filter_by(user_code="SV04").first()
+        sv05 = db.query(UserModel).filter_by(user_code="SV05").first()
+        gv01 = db.query(UserModel).filter_by(user_code="GV01").first()
+        gv02 = db.query(UserModel).filter_by(user_code="GV02").first()
+
+        # 1. Ensure at least 1 LOST copy so 5-state inventory chart shows all 5 states
+        if db.query(CopyModel).filter_by(status="LOST").count() == 0:
+            c_lost = db.query(CopyModel).filter_by(barcode="CNNB-0016", status="AVAILABLE").first()
+            if c_lost:
+                c_lost.status = "LOST"
+                changed = True
+
+        # 2. Additional historical returned loans & fines (paid SV, lecturer THI_DUA, CN03 unpaid)
+        if db.query(FineModel).count() < 3 and sv02 and gv02 and sv05:
+            extra_fines = [
+                ("CN03-0014", sv02, "CN03", "CN03", 40, 10, 3, 4, 8000, 5, "REN_LUYEN", False, 11),
+                ("CNNB-0014", gv02, "CNNB", "CNNB", 130, 8, 2, 6, 0, 5, "THI_DUA", True, 16),
+                ("CN10-0014", sv05, "CN10", "CN10", 50, 20, 14, 6, 12000, 5, "REN_LUYEN", True, 10),
+            ]
+            for bc, u, b_br, r_br, b_ago, d_ago, r_ago, late, amt, pts, ptype, paid, hr in extra_fines:
+                cp = db.query(CopyModel).filter_by(barcode=bc).first()
+                if not cp:
+                    continue
+                ln = LoanModel(
+                    user_id=u.id,
+                    copy_id=cp.id,
+                    borrow_branch_code=b_br,
+                    return_branch_code=r_br,
+                    borrow_date=today - timedelta(days=b_ago),
+                    due_date=today - timedelta(days=d_ago),
+                    return_date=today - timedelta(days=r_ago),
+                    status="RETURNED",
+                    borrowed_at_hour=hr,
+                )
+                db.add(ln)
+                db.flush()
+                db.add(FineModel(
+                    loan_id=ln.id,
+                    user_id=u.id,
+                    late_days=late,
+                    amount_vnd=amt,
+                    deducted_points=pts,
+                    point_type=ptype,
+                    paid=paid,
+                    paid_by="KT01" if paid else None,
+                    paid_at=(now - timedelta(days=r_ago)) if paid else None,
+                    created_at=now - timedelta(days=r_ago),
+                ))
+                changed = True
+
+        # 3. Extra branch hold so CN03 desk (TT03) & ADMIN branch switch have READY_FOR_PICKUP
+        if db.query(ReservationModel).filter_by(pickup_branch_code="CN03", status="READY_FOR_PICKUP").count() == 0 and sv03:
+            c_cn03 = db.query(CopyModel).filter_by(barcode="CN03-0004", status="AVAILABLE").first()
+            if c_cn03:
+                c_cn03.status = "HELD"
+                db.add(ReservationModel(
+                    user_id=sv03.id,
+                    book_id=c_cn03.book_id,
+                    copy_id=c_cn03.id,
+                    pickup_branch_code="CN03",
+                    status="READY_FOR_PICKUP",
+                    created_at=now - timedelta(hours=8),
+                    ready_at=now - timedelta(hours=8),
+                    expires_at=now + timedelta(days=3),
+                ))
+                changed = True
+
+        # 4. Extra historical RECEIVED transfer + CNNB incoming transfer
+        if db.query(TransferRequestModel).count() < 2:
+            c_hist = db.query(CopyModel).filter_by(barcode="CNNB-0010").first()
+            if c_hist:
+                db.add(TransferRequestModel(
+                    copy_id=c_hist.id,
+                    from_branch_code="CN10",
+                    to_branch_code="CNNB",
+                    reason="RESERVATION",
+                    status="RECEIVED",
+                    created_by="TT10",
+                    confirmed_by="TTNB",
+                    created_at=now - timedelta(days=3),
+                    resolved_at=now - timedelta(days=2),
+                ))
+                changed = True
+
+        # 5. Additional ILL requests across lifecycle stages synced to partner_library.db
+        if db.query(ILLRequestModel).count() < 3 and gv01 and sv04:
+            ill_samples = [
+                ("KTH", gv01, "CN03", "Designing Machine Learning Systems", "Chip Huyen", "978-1-098-13660-4", "APPROVED"),
+                ("ABC", sv04, "CN10", "Learning Azure Cloud Native", "Microsoft Press", "978-1-098-11936-2", "IN_TRANSIT"),
+            ]
+            for pcode, u, br, title, author, isbn, st in ill_samples:
+                if db.query(ILLRequestModel).filter_by(book_title=title).first():
+                    continue
+                row = ILLRequestModel(
+                    partner_code=pcode,
+                    user_id=u.id,
+                    branch_code=br,
+                    book_title=title,
+                    book_author=author,
+                    isbn=isbn,
+                    status=st,
+                    created_at=now - timedelta(days=2),
+                    updated_at=now - timedelta(hours=6),
+                )
+                db.add(row)
+                db.flush()
+                create_partner_order(pcode, f"ILL-{row.id}", u.user_code, br, title, author, isbn)
+                from backend.src.adapters.outbound.partner_db import sync_partner_order_status
+                sync_partner_order_status(f"ILL-{row.id}", st, note="Demo workflow sync")
+                changed = True
+
+        # 6. Partner sync log for KTH
+        if not db.query(PartnerSyncLogModel).filter_by(partner_code="KTH").first():
+            db.add(PartnerSyncLogModel(
+                partner_code="KTH",
+                status="OK",
+                message="Đồng bộ 6 đầu sách từ đối tác KTH thành công.",
+                details_json="[]",
+                synced_at=now - timedelta(hours=5),
+            ))
+            changed = True
+
+        # 7. Ensure SV01 & GV01 have notifications for demo inbox
+        if sv01 and db.query(NotificationModel).filter_by(user_code="SV01").count() < 2:
+            db.add(NotificationModel(
+                user_code="SV01",
+                channel="IN_APP",
+                event_type="ILL_UPDATE",
+                title_vi="Yêu cầu ILL Clean Architecture đang được xử lý",
+                title_en="ILL request Clean Architecture is being processed",
+                body_vi="Thư viện ĐH ABC đã tiếp nhận yêu cầu mượn liên thư viện của bạn.",
+                body_en="Partner library ABC received your inter-library loan request.",
+                is_read=False,
+                created_at=now - timedelta(hours=3),
+            ))
+            changed = True
+
+        if gv01 and db.query(NotificationModel).filter_by(user_code="GV01").count() == 0:
+            db.add(NotificationModel(
+                user_code="GV01",
+                channel="IN_APP",
+                event_type="ILL_APPROVED",
+                title_vi="Yêu cầu ILL từ KTH đã được duyệt",
+                title_en="ILL request from KTH approved",
+                body_vi="Sách Designing Machine Learning Systems đang chờ chuyển về CN03.",
+                body_en="Designing Machine Learning Systems is awaiting transit to CN03.",
+                is_read=False,
+                created_at=now - timedelta(hours=6),
+            ))
+            changed = True
+
+        if changed:
+            db.commit()
     finally:
         db.close()
 

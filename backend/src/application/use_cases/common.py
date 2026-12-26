@@ -134,13 +134,30 @@ def branch_is_closed_fn(db: Session, branch_code: str):
     return _is_closed
 
 
-def serialize_user(user: UserModel) -> Dict[str, Any]:
+def mask_email(email: Optional[str]) -> Optional[str]:
+    if not email or "@" not in email:
+        return None
+    local, domain = email.split("@", 1)
+    prefix = local[:2] if len(local) > 2 else local[:1]
+    return f"{prefix}***@{domain}"
+
+
+def mask_phone(phone: Optional[str]) -> Optional[str]:
+    if not phone:
+        return None
+    digits = phone.strip()
+    if len(digits) <= 4:
+        return "****"
+    return f"***{digits[-4:]}"
+
+
+def serialize_user(user: UserModel, mask_pii: bool = False) -> Dict[str, Any]:
     return {
         "id": user.id,
         "user_code": user.user_code,
         "full_name": user.full_name,
-        "email": user.email,
-        "phone": user.phone,
+        "email": mask_email(user.email) if mask_pii else user.email,
+        "phone": mask_phone(user.phone) if mask_pii else user.phone,
         "role": user.role,
         "branch_code": user.branch_code,
         "preferred_language": user.preferred_language,

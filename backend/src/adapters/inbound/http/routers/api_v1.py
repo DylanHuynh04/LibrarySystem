@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from backend.src.adapters.inbound.http.deps import get_current_user, get_lang, require_roles
 from backend.src.adapters.inbound.http.schemas import (
     AddBookRequest,
+    AdminCreateUserRequest,
     AssistantQueryRequest,
     ChangePasswordRequest,
     CheckoutRequest,
@@ -26,6 +27,7 @@ from backend.src.adapters.inbound.http.schemas import (
     PartnerStatusRequest,
     PolicyUpdateRequest,
     QRVerifyRequest,
+    RegisterRequest,
     ReserveRequest,
     ReturnRequest,
 )
@@ -43,6 +45,38 @@ router = APIRouter(prefix="/api/v1")
 @router.get("/auth/oidc/config", tags=["auth"])
 def oidc_config():
     return svc.get_oidc_status()
+
+
+@router.post("/auth/register", tags=["auth"])
+def register(body: RegisterRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+    ip = request.client.host if request.client else "unknown"
+    result = svc.register_user(
+        db,
+        user_code=body.user_code,
+        full_name=body.full_name,
+        email=body.email,
+        password=body.password,
+        role=body.role,
+        phone=body.phone,
+        client_ip=ip,
+    )
+    response.set_cookie(
+        key="lib_v2_access",
+        value=result["access_token"],
+        httponly=True,
+        samesite="lax",
+        secure=COOKIE_SECURE,
+        max_age=900,
+    )
+    response.set_cookie(
+        key="lib_v2_refresh",
+        value=result["refresh_token"],
+        httponly=True,
+        samesite="lax",
+        secure=COOKIE_SECURE,
+        max_age=REFRESH_TOKEN_TTL_SECONDS,
+    )
+    return result
 
 
 @router.post("/auth/login", tags=["auth"])
@@ -173,8 +207,8 @@ def search_books(
 
 
 @router.get("/books/{book_id}", tags=["catalog"])
-def book_detail(book_id: int, _user: UserModel = Depends(get_current_user), db: Session = Depends(get_db)):
-    return svc.get_book_detail(db, book_id)
+def book_detail(book_id: int, user: UserModel = Depends(get_current_user), db: Session = Depends(get_db)):
+    return svc.get_book_detail(db, book_id, viewer=user)
 
 
 @router.post("/books/{book_id}/reserve", tags=["reservations"])
@@ -241,33 +275,63 @@ def cancel_hold(res_id: int, user: UserModel = Depends(get_current_user), db: Se
 
 # ---------- CIRCULATION DESK ----------
 @router.get("/desk/overview", tags=["circulation"])
-def desk_overview(librarian: UserModel = Depends(require_roles(Role.LIBRARIAN.value)), db: Session = Depends(get_db)):
-    return svc.get_desk_overview(db, librarian)
+def desk_overview(
+    branch: Optional[str] = Query(default=None),
+    librarian: UserModel = Depends(require_roles(Role.LIBRARIAN.value, Role.ADMIN.value)),
+    db: Session = Depends(get_db),
+):
+    return svc.get_desk_overview(db, librarian, branch_override=branch)
+
+
+@router.get("/desk/checkout/preview", tags=["circulation"])
+def checkout_preview(
+    borrower_code: str = Query(...),
+    barcode: str = Query(...),
+    librarian: UserModel = Depends(require_roles(Role.LIBRARIAN.value, Role.ADMIN.value)),
+    db: Session = Depends(get_db),
+):
+    return svc.preview_checkout(db, librarian, borrower_code, barcode)
 
 
 @router.post("/desk/checkout", tags=["circulation"])
-def checkout(body: CheckoutRequest, librarian: UserModel = Depends(require_roles(Role.LIBRARIAN.value)), db: Session = Depends(get_db)):
+def checkout(body: CheckoutRequest, librarian: UserModel = Depends(require_roles(Role.LIBRARIAN.value, Role.ADMIN.value)), db: Session = Depends(get_db)):
     return svc.checkout_book(db, librarian, body.borrower_code, body.barcode, body.idempotency_key)
 
 
+@router.get("/desk/return/preview/{barcode}", tags=["circulation"])
+def return_preview(
+    barcode: str,
+    return_date: Optional[str] = Query(default=None),
+    librarian: UserModel = Depends(require_roles(Role.LIBRARIAN.value, Role.ADMIN.value)),
+    db: Session = Depends(get_db),
+):
+    parsed: Optional[date] = None
+    if return_date and return_date.strip():
+        try:
+            parsed = date.fromisoformat(return_date.strip())
+        except ValueError:
+            raise DomainError("INVALID_DATE", "Định dạng ngày không hợp lệ (YYYY-MM-DD).", 400, "Invalid date format (YYYY-MM-DD).")
+    return svc.preview_return(db, librarian, barcode, parsed)
+
+
 @router.post("/desk/return", tags=["circulation"])
-def return_book(body: ReturnRequest, librarian: UserModel = Depends(require_roles(Role.LIBRARIAN.value)), db: Session = Depends(get_db)):
+def return_book(body: ReturnRequest, librarian: UserModel = Depends(require_roles(Role.LIBRARIAN.value, Role.ADMIN.value)), db: Session = Depends(get_db)):
     parsed: Optional[date] = None
     if body.return_date and body.return_date.strip():
         try:
             parsed = date.fromisoformat(body.return_date.strip())
         except ValueError:
             raise DomainError("INVALID_DATE", "Định dạng ngày không hợp lệ (YYYY-MM-DD).", 400, "Invalid date format (YYYY-MM-DD).")
-    return svc.return_book(db, librarian, body.barcode, parsed, body.return_note)
+    return svc.return_book(db, librarian, body.barcode, parsed, body.return_note, body.condition)
 
 
 @router.post("/transfers", tags=["circulation"])
-def create_transfer(body: CreateTransferRequest, librarian: UserModel = Depends(require_roles(Role.LIBRARIAN.value)), db: Session = Depends(get_db)):
+def create_transfer(body: CreateTransferRequest, librarian: UserModel = Depends(require_roles(Role.LIBRARIAN.value, Role.ADMIN.value)), db: Session = Depends(get_db)):
     return svc.create_transfer(db, librarian, body.reservation_id, body.copy_id)
 
 
 @router.post("/transfers/{transfer_id}/receive", tags=["circulation"])
-def receive_transfer(transfer_id: int, librarian: UserModel = Depends(require_roles(Role.LIBRARIAN.value)), db: Session = Depends(get_db)):
+def receive_transfer(transfer_id: int, librarian: UserModel = Depends(require_roles(Role.LIBRARIAN.value, Role.ADMIN.value)), db: Session = Depends(get_db)):
     return svc.confirm_transfer_received(db, librarian, transfer_id)
 
 
@@ -332,6 +396,24 @@ def sync_partner(partner_code: str, actor: UserModel = Depends(require_roles(Rol
 
 
 # ---------- ILL CR-1 ----------
+@router.get("/ill/partner-catalog", tags=["ill"])
+def ill_partner_catalog(
+    q: str = Query(default=""),
+    partner_code: Optional[str] = Query(default=None),
+    category: Optional[str] = Query(default=None),
+    _user: UserModel = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return svc.browse_partner_catalog(db, q=q, partner_code=partner_code, category=category)
+
+
+@router.get("/ill/partner-orders", tags=["ill"])
+def ill_partner_orders(
+    actor: UserModel = Depends(require_roles(Role.LIBRARIAN.value, Role.ADMIN.value, Role.INVENTORY.value)),
+):
+    return svc.get_partner_orders(actor)
+
+
 @router.get("/ill", tags=["ill"])
 def list_ill(user: UserModel = Depends(get_current_user), db: Session = Depends(get_db)):
     return svc.list_ill_requests(db, user)
@@ -425,6 +507,25 @@ def assistant_ask(
 @router.get("/admin/settings", tags=["admin"])
 def admin_settings(actor: UserModel = Depends(require_roles(Role.ADMIN.value)), db: Session = Depends(get_db)):
     return svc.get_admin_settings(db, actor)
+
+
+@router.post("/admin/users", tags=["admin"])
+def admin_create_user(
+    body: AdminCreateUserRequest,
+    actor: UserModel = Depends(require_roles(Role.ADMIN.value)),
+    db: Session = Depends(get_db),
+):
+    return svc.create_user_by_admin(
+        db,
+        actor=actor,
+        user_code=body.user_code,
+        full_name=body.full_name,
+        email=body.email,
+        password=body.password,
+        role=body.role,
+        branch_code=body.branch_code,
+        phone=body.phone,
+    )
 
 
 @router.put("/admin/policies", tags=["admin"])

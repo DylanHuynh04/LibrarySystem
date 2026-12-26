@@ -11,6 +11,14 @@ export const AdminPage: React.FC = () => {
   const [settings, setSettings] = useState<any>(null);
   const [logs, setLogs] = useState<any[]>([]);
   const [holForm, setHolForm] = useState({ branch_code: 'CN10', holiday_date: '2026-12-25', reason: '' });
+  const [userForm, setUserForm] = useState({
+    user_code: '',
+    full_name: '',
+    email: '',
+    password: '',
+    role: 'STUDENT',
+    branch_code: 'CN10',
+  });
   const [editingPolicyKey, setEditingPolicyKey] = useState<string | null>(null);
   const [editingPolicyVal, setEditingPolicyVal] = useState('');
   const [auditFilter, setAuditFilter] = useState('');
@@ -202,21 +210,71 @@ export const AdminPage: React.FC = () => {
       )}
 
       {tab === 'users' && (
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>Code</th><th>Full Name</th><th>Email</th><th>Role</th><th>Branch</th></tr></thead>
-            <tbody>
-              {settings.users.map((u: any) => (
-                <tr key={u.id}>
-                  <td className="mono font-bold">{u.user_code}</td>
-                  <td>{u.full_name}</td>
-                  <td className="mono text-xs">{u.email}</td>
-                  <td><span className="badge badge-neutral">{u.role}</span></td>
-                  <td className="mono">{u.branch_code || 'ALL'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div>
+          <form
+            className="panel mb-4"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setFlash(null);
+              try {
+                await apiRequest('/api/v1/admin/users', {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    ...userForm,
+                    user_code: userForm.user_code.trim().toUpperCase(),
+                    branch_code: userForm.role === 'LIBRARIAN' ? userForm.branch_code : null,
+                  }),
+                });
+                setFlash({ type: 'ok', text: isEn ? 'Account created.' : 'Đã tạo tài khoản.' });
+                setUserForm({ user_code: '', full_name: '', email: '', password: '', role: 'STUDENT', branch_code: 'CN10' });
+                load();
+              } catch (err: any) {
+                setFlash({ type: 'err', text: err.message });
+              }
+            }}
+          >
+            <h3 className="mb-3">{isEn ? 'Create / Link System Account' : 'Tạo / Liên kết Tài khoản Hệ thống'}</h3>
+            <div className="grid-4 mb-3">
+              <input className="input mono" placeholder={isEn ? 'Code (SV09/TT09)' : 'Mã (SV09/TT09)'} value={userForm.user_code} onChange={(e) => setUserForm({ ...userForm, user_code: e.target.value })} required />
+              <input className="input" placeholder={isEn ? 'Full name' : 'Họ và tên'} value={userForm.full_name} onChange={(e) => setUserForm({ ...userForm, full_name: e.target.value })} required />
+              <input className="input mono" type="email" placeholder="email@school.edu.vn" value={userForm.email} onChange={(e) => setUserForm({ ...userForm, email: e.target.value })} required />
+              <input className="input" type="password" placeholder={isEn ? 'Password (min 6)' : 'Mật khẩu (>=6)'} value={userForm.password} onChange={(e) => setUserForm({ ...userForm, password: e.target.value })} minLength={6} required />
+            </div>
+            <div className="flex gap-2 wrap items-center">
+              <select className="select" style={{ maxWidth: 180 }} value={userForm.role} onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}>
+                <option value="STUDENT">STUDENT</option>
+                <option value="LECTURER">LECTURER</option>
+                <option value="LIBRARIAN">LIBRARIAN</option>
+                <option value="INVENTORY">INVENTORY</option>
+                <option value="ACCOUNTANT">ACCOUNTANT</option>
+                <option value="ADMIN">ADMIN</option>
+              </select>
+              {userForm.role === 'LIBRARIAN' && (
+                <select className="select" style={{ maxWidth: 140 }} value={userForm.branch_code} onChange={(e) => setUserForm({ ...userForm, branch_code: e.target.value })}>
+                  <option value="CN10">CN10</option>
+                  <option value="CN03">CN03</option>
+                  <option value="CNNB">CNNB</option>
+                </select>
+              )}
+              <button type="submit" className="btn btn-primary">{isEn ? 'Create Account' : 'Tạo tài khoản'}</button>
+            </div>
+          </form>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Code</th><th>Full Name</th><th>Email</th><th>Role</th><th>Branch</th></tr></thead>
+              <tbody>
+                {settings.users.map((u: any) => (
+                  <tr key={u.id}>
+                    <td className="mono font-bold">{u.user_code}</td>
+                    <td>{u.full_name}</td>
+                    <td className="mono text-xs">{u.email}</td>
+                    <td><span className="badge badge-neutral">{u.role}</span></td>
+                    <td className="mono">{u.branch_code || 'ALL'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

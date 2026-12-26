@@ -9,23 +9,23 @@ __pycache__/
 venv/
 env/
 
-# Local SQLite database & environment secrets (track .codegraph/codegraph.db explicitly)
+# Local SQLite database & environment secrets
 *.db
 *.db-shm
 *.db-wal
 *.sqlite3
-!.codegraph/
-!.codegraph/codegraph.db
 .env
+.env.*
+!.env.example
+
+# Frontend build & dependencies
 frontend/node_modules/
 frontend/dist/
 backend/storage/
 
-# IDE, OS & local submission/scratch folders
+# IDE, OS & local code indexing
+.codegraph/
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
-12122026/
-Nop_Giang_Vien/
-
