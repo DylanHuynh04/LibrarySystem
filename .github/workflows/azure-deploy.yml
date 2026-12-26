@@ -1,0 +1,84 @@
+name: Deploy LibrarySystem v2.0 to Azure App Service
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  PYTHON_VERSION: "3.11"
+  NODE_VERSION: "20"
+  # Đổi thành tên Azure Web App thật của bạn (hoặc tạo Repository Variable AZURE_WEBAPP_NAME)
+  AZURE_WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME || 'library-boncuonsach' }}
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies & run tests
+        run: |
+          pip install -r backend/requirements.txt
+          pytest backend/tests -v
+
+      - name: Set up Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build React SPA (frontend/dist)
+        working-directory: frontend
+        run: |
+          npm ci || npm install --no-audit --no-fund
+          npm run build
+
+      - name: Package deployment bundle (Backend + built React SPA)
+        run: |
+          mkdir -p release
+          cp -r backend release/
+          mkdir -p release/frontend
+          cp -r frontend/dist release/frontend/dist
+          cp run.py requirements.txt .deployment release/
+          rm -rf release/backend/tests release/backend/storage
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: librarysystem-azure-bundle
+          path: release/
+          retention-days: 3
+
+  deploy:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ steps.deploy-to-webapp.outputs.webapp-url }}
+    # Chỉ chạy deploy khi đã cấu hình secret AZURE_WEBAPP_PUBLISH_PROFILE trong GitHub Secrets
+    if: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE != '' }}
+    steps:
+      - name: Download release artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: librarysystem-azure-bundle
+          path: release/
+
+      - name: Deploy to Azure Web App
+        id: deploy-to-webapp
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: release/
+
