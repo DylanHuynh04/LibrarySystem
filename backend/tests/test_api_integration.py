@@ -5,8 +5,19 @@ from backend.tests.conftest import auth_headers
 
 
 def test_health_endpoints(client):
+    assert client.get("/health").json()["version"] == "2.0.0"
     assert client.get("/health/live").status_code == 200
     assert client.get("/health/ready").json()["architecture"] == "hexagonal"
+
+
+def test_spa_index_served_when_built(client):
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert "text/html" in resp.headers["content-type"]
+    # Unknown client-side routes fall back to React index.html
+    spa_resp = client.get("/catalog")
+    assert spa_resp.status_code == 200
+    assert "text/html" in spa_resp.headers["content-type"]
 
 
 def test_hybrid_search_and_i18n_errors(client):
