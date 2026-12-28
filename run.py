@@ -58,6 +58,7 @@ def ensure_database_ready(is_prod: bool) -> None:
     ensure_public_views(engine)
     seed_partner_db()
     if auto_seed or not is_prod:
+        seed_v2()
         ensure_rich_demo_data()
     print("[2/4] Database schema, PoLP views, demo data & partner library DB ready.")
 

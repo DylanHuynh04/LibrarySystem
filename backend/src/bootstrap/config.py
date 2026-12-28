@@ -32,7 +32,7 @@ AI_DAILY_QUOTA_PER_USER: int = int(os.getenv("AI_DAILY_QUOTA_PER_USER", "40"))
 OIDC_ISSUER: str = os.getenv("OIDC_ISSUER", "")
 OIDC_CLIENT_ID: str = os.getenv("OIDC_CLIENT_ID", "")
 OIDC_REDIRECT_URI: str = os.getenv("OIDC_REDIRECT_URI", "http://127.0.0.1:5173/auth/callback")
-OIDC_ALLOWED_DOMAIN: str = os.getenv("OIDC_ALLOWED_DOMAIN", "school.edu.vn")
+OIDC_ALLOWED_DOMAIN: str = os.getenv("OIDC_ALLOWED_DOMAIN", "ou.edu.vn,gmail.com")
 
 # Optional LLM API hook (if empty, uses deterministic PoLP local RAG synthesizer)
 GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")

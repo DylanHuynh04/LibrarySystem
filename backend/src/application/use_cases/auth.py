@@ -62,13 +62,16 @@ def register_user(
             400,
             "Full name must be at least 2 characters.",
         )
-    allowed_domain = (OIDC_ALLOWED_DOMAIN or "school.edu.vn").strip().lower().lstrip("@")
-    if "@" not in clean_email or not clean_email.endswith(f"@{allowed_domain}"):
+    raw_domains = (OIDC_ALLOWED_DOMAIN or "ou.edu.vn,gmail.com").strip().lower()
+    allowed_domains = [d.strip().lstrip("@") for d in raw_domains.split(",") if d.strip()]
+    if not allowed_domains or allowed_domains == ["school.edu.vn"]:
+        allowed_domains = ["ou.edu.vn", "gmail.com"]
+    if "@" not in clean_email or not any(clean_email.endswith(f"@{d}") for d in allowed_domains):
         raise DomainError(
             "INVALID_UNIVERSITY_EMAIL",
-            f"Vui lòng sử dụng email liên kết với trường (@{allowed_domain}).",
+            "Vui lòng sử dụng email liên kết với trường (@ou.edu.vn) hoặc Gmail bình thường (@gmail.com).",
             400,
-            f"Please use your university-linked email (@{allowed_domain}).",
+            "Please use your university-linked email (@ou.edu.vn) or a regular Gmail address (@gmail.com).",
         )
     if clean_role not in _SELF_REGISTER_ROLES:
         raise DomainError(

@@ -153,8 +153,8 @@ export const LoginPage: React.FC = () => {
             {mode === 'login'
               ? t('login.subtitle')
               : (isEn
-                ? 'Register with your institutional @school.edu.vn email to access OPAC, holds, and e-books.'
-                : 'Đăng ký bằng email trường (@school.edu.vn) để tra cứu OPAC, đặt giữ chỗ và đọc E-book.')}
+                ? 'Register with your university @ou.edu.vn email or a regular @gmail.com address to access OPAC, holds, and e-books.'
+                : 'Đăng ký bằng email trường (@ou.edu.vn) hoặc Gmail bình thường (@gmail.com) để tra cứu OPAC, đặt giữ chỗ và đọc E-book.')}
           </p>
 
           <div className="tabs mb-4">
@@ -181,7 +181,7 @@ export const LoginPage: React.FC = () => {
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0', color: 'var(--ink-muted)', fontSize: '0.72rem', fontFamily: 'var(--font-mono)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
             <span style={{ flex: 1, height: 1, background: 'var(--border-hairline)' }} />
-            <span>{mode === 'login' ? t('login.orLocal') : (isEn ? 'or register with @school.edu.vn' : 'hoặc đăng ký email @school.edu.vn')}</span>
+            <span>{mode === 'login' ? t('login.orLocal') : (isEn ? 'or register with @ou.edu.vn / @gmail.com' : 'hoặc đăng ký @ou.edu.vn / @gmail.com')}</span>
             <span style={{ flex: 1, height: 1, background: 'var(--border-hairline)' }} />
           </div>
 
@@ -237,8 +237,8 @@ export const LoginPage: React.FC = () => {
                 <input className="input" value={regName} onChange={(e) => setRegName(e.target.value)} placeholder={isEn ? 'Nguyen Minh Thu' : 'Nguyễn Minh Thư'} required />
               </div>
               <div>
-                <label className="label">{isEn ? 'University email' : 'Email trường'}</label>
-                <input className="input mono" type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} placeholder="sv09@school.edu.vn" required />
+                <label className="label">{isEn ? 'University email or Gmail' : 'Email trường (@ou.edu.vn) hoặc Gmail'}</label>
+                <input className="input mono" type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} placeholder="sv09@ou.edu.vn" required />
               </div>
               <div className="grid-2" style={{ gap: 12 }}>
                 <div>
