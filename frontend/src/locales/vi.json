@@ -36,9 +36,9 @@
   "login": {
     "eyebrow": "Cổng xác thực Thư viện Quốc gia",
     "title": "Đăng nhập tài khoản trường",
-    "subtitle": "Đăng nhập bằng mã SV/GV/nhân sự hoặc tài khoản SSO của trường.",
+    "subtitle": "Đăng nhập bằng mã SV/GV/nhân sự, email trường (@ou.edu.vn), Gmail (@gmail.com) hoặc SSO Microsoft/Google.",
     "ssoButton": "Đăng nhập bằng SSO Trường (OAuth2/OIDC)",
-    "ssoNotConfigured": "Đăng nhập SSO chưa được kích hoạt trên môi trường này. Vui lòng dùng mã tài khoản trường.",
+    "ssoNotConfigured": "SSO (Microsoft Entra ID / Google OIDC) chưa được cấu hình OIDC_ISSUER & OIDC_CLIENT_ID trên máy chủ này. Vui lòng đăng nhập bằng mã tài khoản (VD: SV01) hoặc tạo tài khoản bằng @ou.edu.vn / @gmail.com.",
     "orLocal": "hoặc đăng nhập mã tài khoản trường",
     "userCode": "Mã đăng nhập",
     "password": "Mật khẩu",

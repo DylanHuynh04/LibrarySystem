@@ -36,9 +36,9 @@
   "login": {
     "eyebrow": "National Library Authentication Portal",
     "title": "Sign in with university account",
-    "subtitle": "Sign in with your university ID or institutional SSO account.",
+    "subtitle": "Sign in with your university ID, @ou.edu.vn email, @gmail.com account, or Microsoft/Google SSO.",
     "ssoButton": "Continue with University SSO (OAuth2/OIDC)",
-    "ssoNotConfigured": "University SSO is not enabled in this environment. Please sign in with your university ID.",
+    "ssoNotConfigured": "SSO (Microsoft Entra ID / Google OIDC) is not configured (missing OIDC_ISSUER & OIDC_CLIENT_ID) on this server. Please sign in with your ID (e.g., SV01) or register with @ou.edu.vn / @gmail.com.",
     "orLocal": "or sign in with university account code",
     "userCode": "User code",
     "password": "Password",
