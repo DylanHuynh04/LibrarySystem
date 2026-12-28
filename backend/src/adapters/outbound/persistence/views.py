@@ -43,6 +43,8 @@ GRANT SELECT ON v_public_books_catalog, v_public_branches, v_public_policies, pu
 
 def ensure_public_views(engine: Engine) -> None:
     """Create read-only public views if supported by the current dialect (SQLite / PostgreSQL)."""
+    is_postgres = engine.dialect.name == "postgresql"
     with engine.begin() as conn:
         for ddl in PUBLIC_VIEWS_SQL:
-            conn.execute(text(ddl))
+            sql = ddl.replace("CREATE VIEW IF NOT EXISTS", "CREATE OR REPLACE VIEW") if is_postgres else ddl
+            conn.execute(text(sql))
