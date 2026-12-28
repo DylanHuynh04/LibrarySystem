@@ -177,13 +177,13 @@ def test_pii_masking_for_admin_and_reader_queue(client):
 
 
 def test_register_university_account_and_admin_create_user(client):
-    # Non-university email rejected
+    # Unsupported email domain rejected
     bad_email = client.post(
         "/api/v1/auth/register",
         json={
             "user_code": "SV99",
             "full_name": "Test Reader",
-            "email": "reader@gmail.com",
+            "email": "reader@yahoo.com",
             "password": "password123",
             "role": "STUDENT",
         },
@@ -197,7 +197,7 @@ def test_register_university_account_and_admin_create_user(client):
         json={
             "user_code": "AD99",
             "full_name": "Fake Admin",
-            "email": "ad99@school.edu.vn",
+            "email": "ad99@ou.edu.vn",
             "password": "password123",
             "role": "ADMIN",
         },
@@ -205,13 +205,13 @@ def test_register_university_account_and_admin_create_user(client):
     assert bad_role.status_code == 403
     assert bad_role.json()["error_code"] == "FORBIDDEN_SELF_ROLE"
 
-    # Valid university student registration succeeds
+    # Valid @ou.edu.vn student registration succeeds
     ok_reg = client.post(
         "/api/v1/auth/register",
         json={
             "user_code": "SV88",
             "full_name": "Nguyễn Minh Thư",
-            "email": "sv88@school.edu.vn",
+            "email": "sv88@ou.edu.vn",
             "password": "password123",
             "role": "STUDENT",
         },
@@ -219,6 +219,21 @@ def test_register_university_account_and_admin_create_user(client):
     assert ok_reg.status_code == 200
     assert ok_reg.json()["user"]["user_code"] == "SV88"
     assert ok_reg.json()["user"]["role"] == "STUDENT"
+
+    # Valid @gmail.com student registration succeeds
+    ok_gmail = client.post(
+        "/api/v1/auth/register",
+        json={
+            "user_code": "SV87",
+            "full_name": "Trần Minh Khoa",
+            "email": "sv87@gmail.com",
+            "password": "password123",
+            "role": "STUDENT",
+        },
+    )
+    assert ok_gmail.status_code == 200
+    assert ok_gmail.json()["user"]["user_code"] == "SV87"
+    assert ok_gmail.json()["user"]["role"] == "STUDENT"
 
     # Admin creating LIBRARIAN requires branch_code
     admin_hdr = auth_headers(client, "ADMIN")
